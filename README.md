@@ -268,8 +268,11 @@ bins against +0.30 +/- 0.43 at 1 km, because the adjacent 4.25 km blocks
 are negative, and the far blocks are thinner than mid-line ones (valid
 samples -22%, fitted depth span -21%). The disagreement with ApRES
 survives either binning (4.0 and 3.6 sigma), so it is not a bin artefact.
-`scripts/figures/convergence.py` therefore draws both stack rows and
-compares every estimate at the ApRES site rather than pooling.
+That scalar comparison (formerly `scripts/figures/convergence.py`, now
+retired) was superseded by the depth-resolved one in
+`scripts/figures/apres_radar_depth.py`, on the surface-coupled rebuild:
+radar and ApRES tidal strain profiles at GA04 run parallel - the bending
+agrees (0.9 sigma) - but are offset by a depth-uniform term (5.1 sigma).
 
 Caveats: only GA04 is usable - GA01 and GA05 have bed picks that drift 82
 and 159 m, and GA05 and GA10 have only a handful of pairs each.
@@ -365,6 +368,13 @@ reported strain rates and velocities are converted to per-year.
   the fix for the tide-proportional artefact; see 'Fixed: the
   tide-proportional artefact' above for the mechanism and the estimator
   rationale, and the retraction section for why it must be per column.
+- `vdef.rangeOffset`, `vdef.trackRangeOffset`, `vdef.applyRangeOffset`,
+  `vdef.fineOffset`, `vdef.offsetDisplacement`, `vdef.interannualStrain`,
+  `vdef.flattenAtSurface` - the interannual chain: coarse range-bin
+  offsets of the layering tracked down the column, their removal, the
+  phase refinement after it, the conversion to displacement, and the
+  separation of viscous strain from firn compaction. See 'Two deformation
+  regimes' below.
 - `vdef.zmotionApplied`, `vdef.pairAligned` - whether a product was
   built with the z-motion compensation, and whether a vvel pair output
   is aligned and therefore usable; the gate every loader applies.
@@ -625,6 +635,79 @@ Four things about the result that are not caveats but part of it:
   on `a(x)`, and it does not announce itself as a bad fit. `opts.avg_width`
   is what turns it off.
 
+### Two deformation regimes
+
+The same radar measures two different things, on two timescales, and the
+chain is not the same for both. `scripts/figures/deformation_regimes.py`
+draws them side by side (`figs/deformation_regimes.png`).
+
+**Elastic: tidal bending of the layers (passes days apart).** Near the
+Windless Bight hinge the shelf bends with the tide, and bending strains
+the column: layers move relative to the surface by a few millimetres per
+metre of tide, in phase with the tide (lag 0.15 +/- 0.42 h), and the
+motion reverses with it. Between two passes days apart the column moves
+as a nearly rigid whole plus that small strain, so ONE range shift
+registers the whole trace - `multipass`'s `coregistration_time_shift`
+per pass, or `vdef.coalignPair` per column on a build that needs it - and
+everything of interest is a fraction of a carrier cycle, carried by the
+interferometric phase (`vdef.multilook` -> `vdef.differentialRange`,
+referenced per trace to the surface, or `vdef.tidalStack` without
+unwrapping). The product is a response per metre of tide and, from its
+shape along the line, an effective elastic modulus.
+
+**Viscous: spreading of the shelf and compaction of the firn (passes a
+season apart).** Over 320 days (February to December 2024, camp to
+McMurdo) the column deforms permanently: the firn densifies and the shelf
+thins as it spreads. The layers move by several range bins, by a
+different amount at every depth, and snow buries the old surface. No
+single shift registers the column, and the surface is no longer a
+reference. The measurement is therefore made in two stages, and the
+first one is itself the result:
+
+- COARSE, `vdef.rangeOffset` / `vdef.trackRangeOffset` - the offset of
+  the layering in range bins, from the correlation of the layer envelopes
+  in depth windows, tracked down the column from the best-correlated
+  window. Phase-blind, so it works whatever the coherence.
+  `vdef.offsetDisplacement` turns bins into metres of displacement
+  relative to the surface, `dh = offset * dt * c / (2 n(z))`.
+- FINE, `vdef.fineOffset` - the interferometric phase AFTER the coarse
+  offset has been removed row by row (`vdef.applyRangeOffset`, envelope
+  and carrier). It measures the residual the envelope cannot see, modulo
+  one carrier cycle that the coarse offset fixes.
+- `vdef.interannualStrain` - separates the two mechanisms in the
+  displacement profile: below the firn its slope is the viscous vertical
+  strain rate; in the firn the excess over that line is compaction.
+
+What already existed and what is new: the coarse-then-fine order is what
+`opr_vvel` has always done for the tidal pairs, with a coarse step that
+is rigid for the whole trace. New here are a coarse offset that varies
+with depth, its removal before the phase is formed, and the use of the
+offset itself as the measurement instead of a calibration that is thrown
+away.
+
+**What the phase adds across a season: nothing, on these data.** On the
+synthetic test (`scripts/test_range_offset.m`) the fine stage is about five times
+more precise than the coarse offset and restores a coherence of 0.4
+from below 0.1. On the same-season null pairs it works on real data too (firn
+coherence 0.4-0.6): on the blocks where the phase reaches the deep
+column, the scatter of the null strain rate falls from 1.0e-3 to 2.8e-4
+per year (February pair, 24 blocks) and from 3.5e-4 to 1.8e-4 (December,
+78 blocks), and that of the null compaction rate halves. On every February x December pair the coherence stays at 0.1-0.2,
+the level incoherent data reads at these look counts, and it stays there
+(`scripts/figures/transect_coregistration.py`):
+
+- whatever the cross-track separation of the two tracks (0.1 to 40 m);
+- whatever carrier frequency the correction uses, -1500 to +1500 MHz
+  (so it is not a sign or frequency convention);
+- under any along-track shift up to +/-120 m (so it is not horizontal
+  advection of the scatterers along the line).
+
+A coherent component of about 0.1 with a consistent phase from column to
+column is there, but at that level the phase is no more precise than the
+range-bin offset it would refine. The interannual result is therefore
+the COARSE one, and `OUT.fine` is empty for those pairs by the coherence
+gate (0.3), not by omission.
+
 ### Sign conventions
 
 `dh < 0` means the column between the surface and the reflector has
@@ -688,10 +771,20 @@ live there too, because they are the exact inputs the figures were drawn
 from and several figure scripts reload them to redraw without refitting.
 
 The surface-reference, tide-admittance,
-network-inversion, surface-admittance, tidal-stack and beam-flexure tests
-run the same way, with `test_surface_reference.m`, `test_tide_admittance.m`,
-`test_invert_network.m`, `test_surface_admittance.m`, `test_tidal_stack.m`
-or `test_beam_flexure.m` in place of the script name; the OPR adapter's
+network-inversion, surface-admittance, tidal-stack, beam-flexure and
+range-offset tests run the same way, with `test_surface_reference.m`,
+`test_tide_admittance.m`, `test_invert_network.m`,
+`test_surface_admittance.m`, `test_tidal_stack.m`, `test_beam_flexure.m`
+or `test_range_offset.m` in place of the script name; the OPR adapter's
 end-to-end test has its own command in `opr_vvel/README.md`. CI
-(`.github/workflows/tests.yml`) runs all eight
+(`.github/workflows/tests.yml`) runs all nine
 entrypoints in Octave on every push.
+
+The Python figures in the Morrow, Ghelichkhan & Kramer (2026) style
+(`scripts/figures/paperstyle.py`: `deformation_regimes.py`,
+`transect_strain.py`, `transect_coregistration.py`) run with the figure
+environment, which has matplotlib, scipy and GMT's colour tables:
+
+```sh
+~/micromamba/envs/figure-tutorials/bin/python scripts/figures/deformation_regimes.py
+```

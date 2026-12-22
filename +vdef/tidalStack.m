@@ -66,7 +66,13 @@ function R = tidalStack(I, W, dtide, kz, opts)
 %           .pairs     np x 2 pass indices of each pair: enables the jackknife
 %           .dt        np-vector, pair time separation [days]: enables the
 %                      trend-controlled scan
-%           .vgrid     trial rates [m per day] (default -6..6 mm/day by 0.05)
+%           .vgrid     trial rates [m per day] (default -30..30 mm/day by 0.05).
+%                      It was -6..6 until Oct 2026, and toward the grounding
+%                      zone most cells came back AT that edge: secular
+%                      thickening of ~0.02/yr is ~13 mm/day over the
+%                      column, so the scan pinned the rate at the bound and
+%                      the jointly fitted a_t absorbed the misfit. A cell at
+%                      the edge of R.vgrid is a bound, not a measurement.
 %           .dres      nb x np residual misalignment [ns] (optional)
 %           .dq        np-vector, pair quadrature-tide difference [m]:
 %                      enables the quadrature fit
@@ -84,6 +90,10 @@ function R = tidalStack(I, W, dtide, kz, opts)
 %   R.a_sd, R.a_sd_boot, R.a_sd_jk  nz x nb standard errors (see above)
 %   R.a_t, R.v_t, R.F_t, R.a_t_sd   nz x nb (only with opts.dt; a_t_sd
 %                                needs opts.pairs too), and R.r_tt
+%   R.a_t_jk, R.jk_pass          nz x nb x n delete-one-pass estimates of
+%                                a_t and the pass each one leaves out: the
+%                                material for a jackknife covariance across
+%                                cells (with opts.dt and opts.pairs)
 %   R.a_q, R.b_q, R.v_q, R.F_q   nz x nb (only with opts.dq; v_q needs opts.dt),
 %   R.a_q_sd, R.b_q_sd           their jackknife errors (needs opts.pairs), R.r_qt
 %   R.a2, R.g2, R.F2             nz x nb (only with opts.dres)
@@ -94,7 +104,7 @@ function R = tidalStack(I, W, dtide, kz, opts)
 
 if nargin < 5 || isempty(opts), opts = struct(); end
 def = struct('agrid', (-25:0.05:25)*1e-3, 'ggrid', (-20:0.25:20)*1e-3, 'dres', [], ...
-             'pairs', [], 'dt', [], 'dq', [], 'vgrid', (-6:0.05:6)*1e-3, ...
+             'pairs', [], 'dt', [], 'dq', [], 'vgrid', (-30:0.05:30)*1e-3, ...
              'nboot', 150, 'min_pairs', 6, 'self_test', 1.2e-3, 'seed', 3);
 fn = fieldnames(def);
 for i = 1:numel(fn), if ~isfield(opts, fn{i}) || isempty(opts.(fn{i})), opts.(fn{i}) = def.(fn{i}); end, end
@@ -157,8 +167,9 @@ if ~isempty(opts.dt)
   R.vgrid = vg;
   R.a_t_sd = [];
   if ~isempty(pairs)
-    R.a_t_sd = jackknife_sd(@(keep) scan2(I(:,:,keep), W(:,:,keep), dtide(keep), kz, ag, ...
+    [R.a_t_sd, est, R.jk_pass] = jackknife_sd(@(keep) scan2(I(:,:,keep), W(:,:,keep), dtide(keep), kz, ag, ...
       reg(:,keep), vg, opts.min_pairs), pairs);
+    R.a_t_jk = reshape(est, nz, nb, []);      % delete-one a_t, one slab per R.jk_pass
   end
 end
 
@@ -275,7 +286,7 @@ end
 end
 
 %% ========================================================================
-function sd = jackknife_sd(fun, pairs)
+function [sd, est, passes] = jackknife_sd(fun, pairs)
 %JACKKNIFE_SD Delete-one-pass jackknife standard error of fun's estimate.
 %   fun(keep) returns the estimate (nz x nb, or nz x nb x k for k
 %   parameters at once) from the pairs flagged in the
@@ -283,7 +294,10 @@ function sd = jackknife_sd(fun, pairs)
 %   in turn together with every pair it belongs to, so an error that a
 %   pass carries into all of its pairs is seen as one draw, not as many.
 %   Efron's (n-1)/n scaling; a cell estimated in fewer than three
-%   delete-one subsets is NaN.
+%   delete-one subsets is NaN. est returns the delete-one estimates
+%   themselves (subsets along dim 4, one per entry of passes) for a caller
+%   that needs the jackknife COVARIANCE between cells, not only each
+%   cell's variance.
 passes = unique(pairs(:)).'; n = numel(passes);
 leave = @(q) ~any(pairs == passes(q), 2).';
 e = cell(1, n);

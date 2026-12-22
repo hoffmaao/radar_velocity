@@ -233,4 +233,25 @@ for tau_h = [0 3]
   end
 end
 
+%% 11. A secular rate beyond the old -6..6 mm/day grid
+% Toward the grounding zone the column thickens at ~0.02/yr, ~13 mm/day
+% over the column. On the old default grid that rate was pinned at the
+% edge and, with dt correlated with the tide as on the lines, a_t absorbed
+% the misfit. The design is check 8's (same dt8), so only the rate changes.
+v11 = 13e-3;                                                  % m per day
+I11 = I;
+for p = 1:np, I11(:,:,p) = I(:,:,p) .* exp(1i * kz * v11 * dt8(p)); end
+R11o = vdef.tidalStack(I11, W, dtide, kz, setfield(o8, 'vgrid', (-6:0.05:6)*1e-3)); %#ok<SFLD>
+R11 = vdef.tidalStack(I11, W, dtide, kz, o8);
+e_to = R11o.a_t - a_true; e_t11 = R11.a_t - a_true; e_v11 = R11.v_t - v11;
+fprintf(['11. fast rate %.0f mm/day: old grid pins v at %.2f mm/day, a_t median err %.2f mm/m; ' ...
+         'default grid v median err %.3f mm/day, a_t max err %.3f mm/m\n'], 1e3*v11, ...
+  1e3*median(R11o.v_t(:)), 1e3*median(e_to(:)), 1e3*median(abs(e_v11(:))), 1e3*max(abs(e_t11(:))));
+assert(all(abs(R11o.v_t(:) - 6e-3) < 1e-9), 'test setup: the old grid must pin the rate at its edge');
+assert(abs(median(e_to(:))) > 10*sg8(1), 'test setup: the pinned rate must bias a_t');
+assert(max(R11.vgrid) >= 2*v11, 'default rate grid too narrow for grounding-zone thickening');
+assert(median(abs(e_v11(:))) < 0.3e-3, 'fast rate not recovered (%.3f mm/day)', 1e3*median(abs(e_v11(:))));
+assert(max(abs(e_t11(:))) < 4.5*sg8(1) + step/2, ...
+  'a_t biased by a fast rate (max err %.3f mm/m, %.1f sigma)', 1e3*max(abs(e_t11(:))), max(abs(e_t11(:)))/sg8(1));
+
 fprintf('\nall tidal-stack checks passed\n');
