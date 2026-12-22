@@ -24,7 +24,8 @@ the tide.
 The map frame is EPSG:3031 rotated so the survey runs along x, seaward to
 the right, origin where the lines cross the grounding line on average, true scale (the
 lines are about 130 m apart). The dashed line joins the lines' crossings of it; the
-white dot is the first column of each product and the black dot its last.
+open dot is the first column of each product and the filled dot its last, in
+the line's colour on the survey map (survey_locator.py).
 
 Writes figs/tidal_velocity_map.{png,pdf}.
 
@@ -140,14 +141,14 @@ def main():
     ps.apply()
     cmap, norm = ps.gmt_cmap("vik"), Normalize(-vlim, vlim)
     fig = plt.figure(figsize=(ps.WIDTH, 8.6))
-    gs = fig.add_gridspec(4, 2, width_ratios=[1, 4.6], wspace=0.2, hspace=0.42, left=0.075, right=0.9, top=0.9, bottom=0.085)
+    gs = fig.add_gridspec(4, 2, width_ratios=[1, 4.6], wspace=0.2, hspace=0.42, left=0.075, right=0.9, top=0.875, bottom=0.085)
     smin, smax = min(p["s"].min() for p in posts), max(p["s"].max() for p in posts)
     cmin, cmax = min(p["c"].min() for p in posts), max(p["c"].max() for p in posts)
     maps = []
     for r, t in enumerate(times):
         axt, ax = fig.add_subplot(gs[r, 0]), fig.add_subplot(gs[r, 1])
-        axt.plot((tw - t0) / 3600, tide(tw), color=ps.INDEPENDENT, lw=ps.LW)
-        axt.plot([(t - t0) / 3600], [tide(t)], marker="o", ms=10, color=ps.INDEPENDENT, ls="none", zorder=6, **ps.OUTLINE)
+        axt.plot((tw - t0) / 3600, tide(tw), color=ps.BLACK, lw=ps.LW)
+        axt.plot([(t - t0) / 3600], [tide(t)], marker="D", ms=9, color=ps.BLACK, ls="none", zorder=6, **ps.OUTLINE)
         axt.axhline(0, **ps.REFERENCE)
         axt.set_xlim(-0.6, PERIOD_H + 0.6)
         axt.set_ylim(-0.75, 0.75)
@@ -160,8 +161,9 @@ def main():
             ok = np.isfinite(wv)
             ax.scatter(p["s"][ok], p["c"][ok], s=np.maximum(POST * p["q"][ok], 1.5), c=wv[ok], cmap=cmap, norm=norm,
                        marker="s", linewidths=0, zorder=3)
-            ax.plot([p["s"][0]], [p["c"][0]], zorder=6, **ps.LINE_START)
-            ax.plot([p["s"][-1]], [p["c"][-1]], zorder=6, **ps.LINE_END)
+            col = ps.LINE_COLOR[p["name"]]
+            ax.plot([p["s"][0]], [p["c"][0]], zorder=6, **dict(ps.LINE_START, mec=col, mew=2.2))
+            ax.plot([p["s"][-1]], [p["c"][-1]], zorder=6, **dict(ps.LINE_END, mfc=col, mec=col))
         ax.set_aspect("equal", adjustable="box")
         ax.set_xlim(smin - 0.2, smax + 0.2)
         ax.set_ylim(cmin - 0.17, cmax + 0.17)
@@ -182,13 +184,15 @@ def main():
     cb = fig.colorbar(ScalarMappable(norm=norm, cmap=cmap), cax=cax)
     cb.set_label(r"Upward velocity below the firn [mm h$^{-1}$]", rotation=90, fontsize=17, labelpad=10)
     cb.ax.tick_params(labelsize=12)
-    h = [Line2D([], [], color=ps.INDEPENDENT, lw=ps.LW, label="Tide"),
-         Line2D([], [], label="Time of the map", marker="o", ms=10, color=ps.INDEPENDENT, ls="none", **ps.OUTLINE),
+    h = [Line2D([], [], color=ps.BLACK, lw=ps.LW, label="Tide"),
+         Line2D([], [], label="Time of the map", marker="D", ms=9, color=ps.BLACK, ls="none", **ps.OUTLINE),
          Line2D([], [], label="Line start", **ps.LINE_START), Line2D([], [], label="Line end", **ps.LINE_END),
          Line2D([], [], label="Grounding line", **ps.REFERENCE),
          Line2D([], [], label="Two sigma or more", marker="s", ms=POST ** 0.5, color="0.45", ls="none"),
          Line2D([], [], label="One sigma", marker="s", ms=(POST / 2) ** 0.5, color="0.45", ls="none")]
-    ps.key(fig, h, ncol=7, columnspacing=1.0, handlelength=1.6, handletextpad=0.4)
+    h += [Line2D([], [], label="Line " + n, **dict(ps.LINE_END, mfc=ps.LINE_COLOR[n], mec=ps.LINE_COLOR[n])) for n in LINES]
+    h = [h[k] for k in (0, 1, 4, 2, 3, 5, 7, 8, 9, 10, 6)]     # the four lines together on the second row
+    ps.key(fig, h, ncol=6, columnspacing=1.0, handlelength=1.6, handletextpad=0.4)
     print(ps.save_checked(fig, os.path.join(FIGS, "tidal_velocity_map")))
 
 

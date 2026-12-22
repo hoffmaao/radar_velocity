@@ -48,8 +48,7 @@ import grl_style  # noqa: E402  (arrow shapes only)
 import paperstyle as ps  # noqa: E402
 
 BLUE, ORANGE = ps.BLUE, ps.ORANGE            # the pass at the lower and at the higher tide
-RAY, SNOW, FLOW = "0.35", ps.OLIVE, ps.PINK  # rays and baseline; accumulation; vertical velocity
-INK, INK_SOFT = ps.BLACK, ps.GREY
+INK, INK_SOFT = ps.BLACK, ps.GREY            # every label and arrow; axes and construction lines
 ICE = "#eef3f8"; OCEAN = "#cfe3f5"; BED = "#d9cfc0"; LAYER = "#9db8d2"
 
 C_LIGHT = 299792458.0
@@ -145,21 +144,21 @@ def panel_a_geometry(ax):
     # the surface at the two epochs: the whole shelf rides the tide
     ax.plot([0.3, 9.7], [y_i, y_i], color=ORANGE, lw=2.2)
     ax.plot([0.3, 9.7], [y_j, y_j], color=BLUE, lw=1.6, ls="--")
-    ax.text(9.55, y_i + 0.25, "air", fontsize=9, color=INK_SOFT, ha="right")
-    ax.text(9.55, y_j - 0.65, "ice", fontsize=9, color=INK_SOFT, ha="right")
+    ax.text(9.55, y_i + 0.25, "air", fontsize=9, color=INK, ha="right")
+    ax.text(9.55, y_j - 0.65, "ice", fontsize=9, color=INK, ha="right")
 
     # vertical baseline = the tidal heave of the surface
-    arrow(ax, (0.9, y_j), (0.9, y_i), "<|-|>", head=(4.0, 1.8), color=RAY,
+    arrow(ax, (0.9, y_j), (0.9, y_i), "<|-|>", head=(4.0, 1.8), color=INK,
           lw=1.0)
-    ax.text(1.25, (y_i + y_j) / 2, "$B_z$ = tide", fontsize=8, color=RAY,
+    ax.text(1.25, (y_i + y_j) / 2, "$B_z$ = tide", fontsize=8, color=INK,
             ha="left", va="center")
 
     # antennas ON the surface, one per epoch
     ax.plot(xi, y_i + 0.1, "s", ms=6, color=ORANGE)
-    ax.text(xi + 0.4, y_i + 0.22, "pass $i$", fontsize=9, color=ORANGE,
+    ax.text(xi + 0.4, y_i + 0.22, "pass $i$", fontsize=9, color=INK,
             ha="left", va="bottom")
     ax.plot(xj, y_j + 0.1, "s", ms=6, color=BLUE)
-    ax.text(xj + 0.4, y_j + 0.22, "pass $j$", fontsize=9, color=BLUE,
+    ax.text(xj + 0.4, y_j + 0.22, "pass $j$", fontsize=9, color=INK,
             ha="left", va="bottom")
 
     # nadir rays to the layer at each epoch. The layer baseline sits high
@@ -169,8 +168,8 @@ def panel_a_geometry(ax):
     LY0, LY1 = 3.95, 3.00        # epoch-i layer height at each end
     lay = lambda x: LY0 - (LY0 - LY1) / (XL1 - XL0) * (x - XL0)
     # each ray's tip lands ON its layer
-    arrow(ax, (xi, y_i), (xi, lay(xi)), color=RAY, lw=1.3)
-    arrow(ax, (xj, y_j), (xj, lay(xj) - (B + DH)), color=RAY, lw=1.3)
+    arrow(ax, (xi, y_i), (xi, lay(xi)), color=INK, lw=1.3)
+    arrow(ax, (xj, y_j), (xj, lay(xj) - (B + DH)), color=INK, lw=1.3)
 
     # the layer at each epoch, coloured like its pass: solid orange at the
     # higher-tide epoch i, dotted blue at epoch j, which rode the surface
@@ -178,7 +177,7 @@ def panel_a_geometry(ax):
     xs = np.linspace(XL0, XL1, 50)
     ax.plot([XL0, XL1], [LY0, LY1], color=ORANGE, lw=1.6)
     ax.plot(xs, lay(xs) - (B + DH), ls=":", color=BLUE, lw=1.3)
-    ax.text(1.15, LY0 + 0.2, "layer", fontsize=9, color=ORANGE, ha="left",
+    ax.text(1.15, LY0 + 0.2, "layer", fontsize=9, color=INK, ha="left",
             va="bottom")
     # where the layer would sit had it only ridden the tide: the rigid part
     # the method cannot see. Faint and local to the dh annotation.
@@ -211,7 +210,7 @@ def panel_a_block(ax):
     ax.add_patch(Polygon([(X1, 1.9), (X1, 2.6), (X1 + SKX, 3.5),
                           (X1 + SKX, 2.8)], closed=True, fc="#bcd6ee",
                          ec="none"))
-    ax.text(X0 + 0.3, 2.22, "ocean", fontsize=9, color=INK_SOFT)
+    ax.text(X0 + 0.3, 2.1, "ocean", fontsize=9, color=INK)
 
     # the ice column
     ax.add_patch(Rectangle((X0, 2.6), X1 - X0, 2.6, fc=ICE, ec=INK_SOFT,
@@ -237,31 +236,30 @@ def panel_a_block(ax):
 
     # the repeated passes on the surface sheet, both walking directions
     ytop = 5.42 + 0.42 * 3 + 0.12
-    for f, col, flip in ((0.30, "#444444", False), (0.52, "#7a7a7a", True),
-                         (0.74, "#ababab", False)):
+    for f, flip in ((0.16, False), (0.50, True), (0.84, False)):
         xa = X0 + f * SKX + 0.55
         xb = X1 + f * SKX - 0.55
         ya = ytop + f * SKY
         if flip:
             xa, xb = xb, xa
-        arrow(ax, (xa, ya), (xb, ya), head=(4.5, 2.0), color=col, lw=1.3,
+        arrow(ax, (xa, ya), (xb, ya), head=(3.4, 1.4), color=INK, lw=1.0,
               zorder=8)
         for xd in np.linspace(xa, xb, 6)[1:-1]:
-            ax.plot(xd, ya, "o", ms=3, mfc="white", mec=col, mew=0.7,
+            ax.plot(xd, ya, "o", ms=2.6, mfc="white", mec=INK, mew=0.7,
                     zorder=9)
     # what moves the layers
-    ax.plot(0.8, 8.0, "v", ms=8, color=SNOW, zorder=5)
-    ax.text(1.15, 8.0, "accumulation", fontsize=9, color=INK, va="center")
+    ax.plot(0.8, 8.0, "v", ms=8, color=INK, zorder=5)
+    ax.text(1.3, 8.0, "accumulation", fontsize=9, color=INK, va="center")
     # The arrow moves right of the rotated label; at x=0.55 its head, which
     # is ~0.3 data units across, ran through the glyphs of "vertical
     # velocity" sitting at 0.22.
-    arrow(ax, (0.88, 5.5), (0.88, 3.9), head=(6.0, 2.8), color=FLOW,
-          lw=2.0)
+    arrow(ax, (0.82, 5.5), (0.82, 3.9), head=(4.5, 1.9), color=INK,
+          lw=1.6)
     # Set VERTICALLY beside the arrow. At print width the panel has only
     # ~1.3 data units of clear space left of the block, which will not hold
     # "velocity" horizontally at 8 pt; rotated, the label needs only its
     # line height and drops into empty panel instead of over the artwork.
-    ax.text(0.24, 4.7, "vertical velocity", fontsize=9, color=INK,
+    ax.text(0.2, 4.7, "vertical velocity", fontsize=9, color=INK,
             rotation=90, ha="center", va="center")
 
     ax.set_xlim(0, 10); ax.set_ylim(1.2, 10.4)
@@ -342,7 +340,7 @@ def panel_b(ax):
             # high-tide pass's layers sit SHALLOWER relative to the surface
             y = 7.2 - z + (g if k == 1 else 0.0)
             ax.plot([x0 - 0.28, x0 + 0.28], [y, y], color=col, lw=2.0)
-        ax.text(x0, 7.95, lbl, fontsize=9, color=col, ha="center")
+        ax.text(x0, 7.95, lbl, fontsize=9, color=INK, ha="center")
     # connectors showing the growing offset
     for z, g in zip(ZS, GROW):
         ax.annotate("", xy=(4.05, 7.2 - z + g), xytext=(1.95, 7.2 - z),
@@ -423,13 +421,13 @@ def panel_c(ax, d):
     ax.annotate("pair shown above",
                 xy=(t[ie] + 0.011 * span, eta[ie] + 0.013 * y_hi),
                 xytext=(t[ie] + 0.10 * span, -0.92 * y_hi),
-                fontsize=9, color=ORANGE, ha="center",
-                arrowprops=sharp("-|>", color=ORANGE, lw=0.9, shrinkB=2))
+                fontsize=9, color=INK, ha="center",
+                arrowprops=sharp("-|>", color=INK, lw=0.9, shrinkB=2))
     for ti, ei in zip(t, eta):
         ax.plot(ti, ei, "o", ms=6, mfc=ORANGE, mec="white", mew=0.8,
                 zorder=4)
     ax.text(ts[-1] + 0.015 * span, float((design(ts[-1:]) @ coef)[0]), "tide(t)",
-            fontsize=9, color=INK_SOFT, va="center")
+            fontsize=9, color=INK, va="center")
 
     # generic axes: the per-epoch displacement rides the tide in time, so
     # the panel reads as the estimation concept, not a tide gauge record.
@@ -453,10 +451,10 @@ def panel_c_formula(ax):
             fontsize=11, color=INK, ha="center")
     ax.annotate("secular strain rate", xy=(4.3, 1.75), xytext=(1.2, 0.35),
                 fontsize=9, color=INK,
-                arrowprops=sharp("-|>", color=INK_SOFT, lw=0.9, shrinkA=2))
+                arrowprops=sharp("-|>", color=INK, lw=0.9, shrinkA=2))
     ax.annotate("tidal response", xy=(6.3, 1.75), xytext=(7.2, 0.35),
                 fontsize=9, color=INK,
-                arrowprops=sharp("-|>", color=INK_SOFT, lw=0.9, shrinkA=2))
+                arrowprops=sharp("-|>", color=INK, lw=0.9, shrinkA=2))
     ax.set_xlim(0, 10); ax.set_ylim(0, 3)
     ax.axis("off")
 
