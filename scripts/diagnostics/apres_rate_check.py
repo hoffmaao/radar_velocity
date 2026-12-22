@@ -26,8 +26,8 @@ That line-mean agreement is NOT a like-for-like comparison. Once the site
 coordinates were recovered (2026-08-19) GA04 landed at 4.70 km along
 track, where the radar reads +2.22 +/- 0.86 - opposite sign, about 4
 sigma. See the ApRES section of README.md, and
-scripts/figures/convergence.py, which compares every estimate at the site
-instead of pooling. The number this script produces is unchanged by that;
+scripts/figures/apres_radar_depth.py, which compares the two at the site,
+resolved in depth. The number this script produces is unchanged by that;
 what changed is which radar number it should be set against.
 
 CONCLUSION: the +3.79 was an artefact of the cumulative-chaining analysis

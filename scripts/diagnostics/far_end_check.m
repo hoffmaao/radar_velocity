@@ -4,7 +4,7 @@
 %   4.70 km along track, in the OUTERMOST stack bin, where the radar
 %   reports +2.22 +/- 0.86 mm per metre of tide against ApRES -1.24 +/-
 %   0.04. That is a ~4 sigma, opposite-sign disagreement, and it is about
-%   to be drawn in the convergence figure - so the bin carrying it has to
+%   to be drawn in the site comparison figure - so the bin carrying it has to
 %   be shown to be worth believing first. The far end is exactly where
 %   this dataset is weakest: coherence thins with depth there, fewer lines
 %   reach that far, and the GPS-curvature prediction is deliberately

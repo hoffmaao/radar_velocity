@@ -1,0 +1,8 @@
+# Where each 2022 line crosses the mapped grounding line, on the line's x_sea axis (m, seaward positive, zero at
+# the fitted hinge; figs/flexure_fit_cats.mat). measures = NSIDC-0709 v2 GroundingLine_Antarctica_v02 (the line drawn
+# in the survey maps); insar = NSIDC-0498 v2.1 InSAR grounding lines, 2009-2017.
+line,measures,insar
+GL1,177,4
+GL2,-219,-361
+GL3,-93,-219
+GL4,-106,-197

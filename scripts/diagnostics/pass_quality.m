@@ -148,7 +148,7 @@ if nargin < 1 || isempty(opts), opts = struct(); end
 here = fileparts(mfilename('fullpath')); root = fileparts(fileparts(here));
 addpath(root); addpath(here); addpath(fullfile(root, 'opr_vvel'));
 def = struct('products', {vdef.surveyLines()}, ...
-  'mp_dir', '/cresis/dataproducts/opr_data/accum/2022_Antarctica_Ground/CSARP_multipass', ...
+  'mp_dir', vdef.productDirs().mp_dir, ...
   'zsel', 20:10:250, 'z_flag', 3.5, 'out_dir', vdef.figureDir(), 'tag', '', ...
   'cal_limits', struct('align_ns', 0.25, 'phase_deg', 30, 'drift_ns', 1.0, 'leak_r', 0.5, ...
                        'leak_slope', 0.3, 'eq_deg', 5, 'gain_dB', 1.0, 'wander_deg', 30));
@@ -282,7 +282,7 @@ for n = 1:numel(opts.products)
     s = double(D.data(:,:,kk)); sbk = s(lo:hi, :);
     coh_col_ns(k) = coherent_shift(sbk(:, ccols), smb(:, ccols), rc, sgrid) * dt*1e9;
     coh_ns(k) = coherent_shift(sbk(:, ccols), smb(:, ccols), rf, sgrid) * dt*1e9;
-    layer_ns(k) = layer_delay(s, sm, col_rows, 1:Nx) * dt*1e9;
+    layer_ns(k) = vdef.rangeOffset(s, sm, col_rows, 1:Nx) * dt*1e9;
     acc = 0;
     for c = 1:Nx
       b = sbc(c); if ~isfinite(b) || b < 3 || b + 150 > Nt, continue; end
@@ -296,7 +296,7 @@ for n = 1:numel(opts.products)
     for w = 1:nw
       cw = we(w):min(we(w+1)-1, nn);
       if numel(cw) < 20, continue; end
-      wl(w) = layer_delay(s, sm, col_rows, cw) * dt*1e9;
+      wl(w) = vdef.rangeOffset(s, sm, col_rows, cw) * dt*1e9;
       tw(w) = mean(tpl(cw), 'omitnan');
     end
     gw = isfinite(wl) & isfinite(tw);
@@ -475,31 +475,6 @@ end
 end
 
 %% ========================================================================
-function d = layer_delay(a, b, rows, cols)
-%LAYER_DELAY Delay of image a relative to b in bins (positive = a later),
-%   from the internal layers: log trace-averaged power over `rows`, minus
-%   a 41-bin running mean so the layers and not the depth decay drive the
-%   correlation (without it a raw profile reads ~60% of a known shift),
-%   Hann-tapered, 64x FFT-upsampled, parabolic peak. Recovers 95-100% of
-%   injected shifts on the GL1 product, precision ~0.02 bin.
-up = 64;
-pa = log10(mean(abs(a(rows,cols)).^2, 2, 'omitnan'));
-pb = log10(mean(abs(b(rows,cols)).^2, 2, 'omitnan'));
-pa = pa - movmean(pa, 41); pb = pb - movmean(pb, 41);
-n = numel(pa); w = 0.5 - 0.5*cos(2*pi*(0:n-1).'/(n-1));
-pa = (pa - mean(pa)).*w; pb = (pb - mean(pb)).*w;
-ua = interpft(pa, up*n); ub = interpft(pb, up*n);
-L = 3*up; c = zeros(2*L+1, 1);
-for q = -L:L
-  if q >= 0, c(q+L+1) = sum(ua(1+q:end) .* ub(1:end-q));
-  else,      c(q+L+1) = sum(ua(1:end+q) .* ub(1-q:end)); end
-end
-[~, i] = max(c); i = min(max(i, 2), numel(c)-1);
-dd = 0.5*(c(i-1) - c(i+1)) / (c(i-1) - 2*c(i) + c(i+1));
-d = ((i - L - 1) + dd) / up;
-end
-
-%% ========================================================================
 function s = coherent_shift(a, b, rows, grid)
 %COHERENT_SHIFT multipass's coregistration criterion re-run: the shift
 %   toward the radar that maximises |sum(shift(a) .* conj(b))| over `rows`
@@ -523,7 +498,7 @@ function r = injection_test(s0, sm, smb, lo, hi, ccols, rf, rc, col_rows, sgrid)
 %   each estimator recovers: [layer envelope, coherent full, coherent column].
 s0 = double(s0); s1 = mp_shift(s0, 0.2); Nx = size(s0, 2);
 b0 = s0(lo:hi, ccols); b1 = s1(lo:hi, ccols); bm = smb(:, ccols);
-r = [ (layer_delay(s1, sm, col_rows, 1:Nx) - layer_delay(s0, sm, col_rows, 1:Nx)) / -0.2, ...
+r = [ (vdef.rangeOffset(s1, sm, col_rows, 1:Nx) - vdef.rangeOffset(s0, sm, col_rows, 1:Nx)) / -0.2, ...
       (coherent_shift(b1, bm, rf, sgrid) - coherent_shift(b0, bm, rf, sgrid)) / -0.2, ...
       (coherent_shift(b1, bm, rc, sgrid) - coherent_shift(b0, bm, rc, sgrid)) / -0.2 ];
 end
