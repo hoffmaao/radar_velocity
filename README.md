@@ -9,6 +9,13 @@ package (`+vdef`, the analogue of `+ptt`) plus a drop-in OPR processing
 module (`opr_vvel/`, the analogue of `opr_fabric/`) that adapts it to the
 toolbox's file and product conventions.
 
+## Paper
+
+This code produces the results and figures of the manuscript in
+[hoffmaao/paper-eastwind-tidal-flexure](https://github.com/hoffmaao/paper-eastwind-tidal-flexure)
+(private until publication). Each figure there names the script in
+`scripts/figures/` that draws it, in a comment beside its caption.
+
 ## Status
 
 Working and validated:
