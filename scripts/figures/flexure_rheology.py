@@ -1,8 +1,11 @@
 """Stiffness and attenuation of the floating ice at the tide, beside laboratory ice.
 
-Left, the floating ice on the four lines at the diurnal tidal frequency,
-1.1e-5 Hz: the receivers' heights on each line fitted with a viscoelastic
-beam, posterior median and 68% interval (flexure_joint.py). Right, on the same
+Left, the floating ice at the diurnal tidal frequency, 1.1e-5 Hz, from strain
+inside it alone (flexure_englacial.py; no GNSS height enters): the profiling
+radar on each of the four lines, transparent because one line hardly narrows
+the modulus and does not measure the attenuation (its interval is the
+prior's); the ApRES at GA04; and one beam for the ApRES and the radar on GL2,
+the nearest line. Posterior median and 68% interval. Right, on the same
 vertical scale, the polycrystalline ice of Yamauchi et al. (2024, Rev. Sci.
 Instrum. 95, 075108) against frequency, drawn as in their Fig. 11 from their
 supplementary data (data/yamauchi_2024_fig11.csv): the modulus calculated with
@@ -16,9 +19,7 @@ slowest oscillation, so the field has its own panels instead of a point far
 off the end of the curves.
 
 (a, b) the magnitude of Young's modulus, (c, d) the attenuation Q^-1 =
-tan(loss angle). GL1's attenuation interval reaches zero and runs off the
-lower edge. The joint fit of GL2 and the ApRES, the ApRES alone and the
-profiling radar alone are in the text, not here.
+tan(loss angle).
 
 Writes figs/flexure_rheology.{png,pdf}. Morrow et al. (2026) style.
     ~/micromamba/envs/figure-tutorials/bin/python scripts/figures/flexure_rheology.py
@@ -40,8 +41,10 @@ import paperstyle as ps  # noqa: E402
 import viscoelastic_flexure as vf  # noqa: E402
 
 FIGS = vf.FIGS
-LINES = ("GL1", "GL2", "GL3", "GL4")
-Q_FLOOR = 0.03
+#: The panels by name: column label, key in flexure_englacial.npz, colour, marker, size, opacity.
+FIELD = [(n, n, ps.LINE_COLOR[n], ps.LINE_MARKER[n], 11, 0.35) for n in ("GL1", "GL2", "GL3", "GL4")]
+FIELD += [("ApRES", "ApRES", ps.BLACK, "*", 17, 1), ("GL2 +\nApRES", "GL2_ApRES", ps.LINE_COLOR["GL2"], "*", 20, 1)]
+Q_FLOOR = 0.05
 LAB_INITIAL = "0.62"          # the grey of their Fig. 11
 
 
@@ -55,15 +58,16 @@ def sampled():
 
 
 def main():
-    B = np.load(os.path.join(FIGS, "flexure_joint.npz"))     # scripts/diagnostics/flexure_joint.py
+    B = np.load(os.path.join(FIGS, "flexure_englacial.npz"))
     ps.apply()
-    fig, ((ana, axa), (anb, axb)) = plt.subplots(2, 2, figsize=(ps.WIDTH * 0.8, 8.0), sharex="col", sharey="row",
-                                                 gridspec_kw=dict(width_ratios=[1, 2.1], wspace=0.07, hspace=0.18, left=0.1, right=0.985, top=0.855, bottom=0.1))
-    for x, n in enumerate(LINES):
-        E, q = B[n + "_E"][1:4], np.maximum(B[n + "_Q"][1:4], Q_FLOOR / 10)
-        print("%s: |E| %.2f (%.2f to %.2f) GPa, Q^-1 %.2f (%.2f to %.2f)" % (n, E[1], E[0], E[2], q[1], q[0], q[2]))
+    fig, ((ana, axa), (anb, axb)) = plt.subplots(2, 2, figsize=(ps.WIDTH * 0.88, 8.2), sharex="col", sharey="row",
+                                                 gridspec_kw=dict(width_ratios=[1, 1.55], wspace=0.07, hspace=0.18, left=0.1, right=0.985, top=0.86, bottom=0.12))
+    for x, (name, k, color, marker, ms, alpha) in enumerate(FIELD):
+        E, q = B[k + "_E"][1:4], B[k + "_Q"][1:4]
+        print("%s: |E| %.2f (%.2f to %.2f) GPa, Q^-1 %.2f (%.2f to %.2f)" % (name.replace("\n", " "), E[1], E[0], E[2], q[1], q[0], q[2]))
         for ax, v in ((ana, E), (anb, q)):
-            ax.errorbar([x], [v[1]], yerr=[[v[1] - v[0]], [v[2] - v[1]]], color=ps.LINE_COLOR[n], marker=ps.LINE_MARKER[n], ms=11, lw=2, zorder=4, **ps.OUTLINE)
+            ax.plot([x, x], [v[0], v[2]], color=color, lw=2.4, alpha=alpha, solid_capstyle="butt", zorder=4)
+            ax.plot([x], [v[1]], ls="none", color=color, marker=marker, ms=ms, alpha=alpha, zorder=5, **ps.OUTLINE)
     for run, face in (("primary", None), ("additional", "white")):
         f, Ei, Ef, q = vf.lab(run)
         for ax, v, c in ((axa, Ei / 1e9, LAB_INITIAL), (axa, Ef / 1e9, ps.BLACK), (axb, q, ps.BLACK)):
@@ -75,14 +79,14 @@ def main():
     for ax in (ana, axa):
         ax.axhline(vf.E_U / 1e9, **ps.REFERENCE)
     axa.set_xscale("log"); axb.set_yscale("log")
-    axa.set_xlim(2e-6, 20); axa.set_ylim(0, 10.5); axb.set_ylim(Q_FLOOR, 2)
-    ana.set_xlim(-0.6, len(LINES) - 0.4)
-    anb.set_xticks(range(len(LINES))); anb.set_xticklabels(LINES)
+    axa.set_xlim(2e-6, 20); axa.set_ylim(0, 10.5); axb.set_ylim(Q_FLOOR, 4)
+    ana.set_xlim(-0.6, len(FIELD) - 0.4)
+    anb.set_xticks(range(len(FIELD))); anb.set_xticklabels([f[0] for f in FIELD])
     anb.set_yticks([0.1, 1]); anb.set_yticklabels(["0.1", "1"])
     axb.set_xticks(10.0 ** np.arange(-5, 2))
     ana.set_ylabel("Modulus magnitude [GPa]")
     anb.set_ylabel(r"Attenuation $Q^{-1}$")
-    anb.set_xlabel("Floating ice, daily tide")
+    anb.set_xlabel("Strain inside the floating ice, daily tide")
     axb.set_xlabel("Loading frequency [Hz]")
     for ax, l in zip((ana, axa, anb, axb), "abcd"):
         ps.grid(ax)
