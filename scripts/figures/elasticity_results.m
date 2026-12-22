@@ -108,8 +108,8 @@ for i = 1:nL
 end
 if isfinite(xlo) && xhi > xlo, xlim(ax,[xlo xhi]); end
 grid(ax,'on'); box(ax,'on');
-xlabel(ax,'Seaward distance (km)'); ylabel(ax,'a(x) (m per m of tide)');
-title(ax,'(a)  Tidal flexure','FontSize',8);
+xlabel(ax,'Seaward distance (km)'); ylabel(ax,'Tidal admittance (m/m)');
+title(ax,'(a)','FontSize',8);
 legend(ax, hleg, lleg, 'Location','SouthEast');
 
 %% ---- (b) thickness
@@ -154,7 +154,7 @@ end
 grid(ax,'on'); box(ax,'on');
 if isfinite(xlo) && xhi > xlo, xlim(ax,[max(xlo,-0.5) xhi]); end
 xlabel(ax,'Seaward distance (km)'); ylabel(ax,'Ice thickness (m)');
-title(ax,'(b)  Ice thickness','FontSize',8);
+title(ax,'(b)','FontSize',8);
 
 %% ---- (c) the modulus in context
 ax = axes('parent',hf,'Position',[0.78 0.19 0.205 0.68]);
@@ -173,14 +173,12 @@ y = 0;
 % see, because every block of a line shares its passes and a per-pass
 % height error moves the whole profile at once. Fits saved before the
 % jackknife existed carry no such field and draw the formal one alone.
-have_jack = false;
 for i = 1:nL
   if ~con(i), continue; end
   y = y + 1; Ri = R{CASE,i};
   if isfield(Ri,'E_lo_jack') && isfinite(Ri.E_lo_jack) && isfinite(Ri.E_hi_jack)
     plot(ax, [Ri.E_lo_jack Ri.E_hi_jack]/1e9, [y y], '-', ...
       'Color', 0.55*linecol(i) + 0.45*[1 1 1], 'LineWidth', 5);
-    have_jack = true;
   end
   plot(ax, [Ri.E_lo Ri.E_hi]/1e9, [y y], '-', 'Color', linecol(i), 'LineWidth', 1.6);
   plot(ax, Ri.E/1e9, y, 'o', 'Color', linecol(i), 'MarkerSize', 6, ...
@@ -209,7 +207,7 @@ for i = 1:nL
     lbl = sprintf('%s (unbounded)', shortname(L(i).name));
   end
   plot(ax, Ri.E/1e9, y, 'o', 'Color', grey, 'MarkerSize', 6);
-  rows(end+1,:) = {lbl, y};
+  rows(end+1,:) = {lbl, y}; %#ok<AGROW> one row per line, a handful
 end
 
 % the same constrained lines with the strain left out, then under
@@ -263,11 +261,7 @@ set(ax,'YTick', cell2mat(rows(:,2)), 'YTickLabel', rows(:,1));
 grid(ax,'on'); box(ax,'on');
 set(ax,'YGrid','off');
 xlabel(ax,'E* (GPa)');
-if have_jack
-  title(ax, {'(c)  Effective modulus', '\rm\fontsize{7}pale bar: pass jackknife'}, 'FontSize', 8);
-else
-  title(ax,'(c)  Effective modulus','FontSize',8);
-end
+title(ax, '(c)', 'FontSize', 8);
 
 if ~exist(opts.out_dir,'dir'), mkdir(opts.out_dir); end
 out_fn = fullfile(opts.out_dir,'EAGER_2022_elasticity_results.png');

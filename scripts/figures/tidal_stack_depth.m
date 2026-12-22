@@ -49,7 +49,7 @@ ink = [0 0 0]; soft = [0.5 0.5 0.5]; firn = [0.93 0.93 0.90];
 XL = [-4.5 4.5]; ZL = [0 260];
 
 [h, GRL] = grl_figure(170, 95); set(0, 'CurrentFigure', h);
-w = 0.195; x0 = 0.075; gap = 0.235; y0 = 0.19; hh = 0.66;
+w = 0.195; x0 = 0.075; gap = 0.235; y0 = 0.12; hh = 0.72;
 hl = gobjects(1, 4);
 for k = 1:4
   O5 = S5(strcmp({S5.name}, order{k})); O60 = S60(strcmp({S60.name}, order{k}));
@@ -77,25 +77,18 @@ for k = 1:4
   set(ax, 'YDir', 'reverse', 'XLim', XL, 'YLim', ZL, 'FontSize', 7.5, 'Box', 'off', 'TickDir', 'out', ...
     'XColor', ink, 'YColor', ink, 'Layer', 'top', 'XTick', -4:2:4);
   grid(ax, 'on'); set(ax, 'GridAlpha', 0.10);
-  title(ax, sprintf('(%s)  %s,  %d pairs', char('a'+k-1), lab{k}, O5.npair), 'FontWeight', 'normal', 'FontSize', 8);
-  xlabel(ax, 'Response (mm per m of tide)', 'FontSize', 7.5);
-  if k == 1, ylabel(ax, 'Depth below the surface (m)', 'FontSize', 7.5); end
+  title(ax, sprintf('(%s)  %s', char('a'+k-1), lab{k}), 'FontWeight', 'normal', 'FontSize', 8);
+  xlabel(ax, 'Tidal response (mm/m)', 'FontSize', 7.5);
+  if k == 1, ylabel(ax, 'Depth (m)', 'FontSize', 7.5); end
   text(ax, XL(1) + 0.15, mean(opts.ref_m), 'shallow firn', 'FontSize', 6.5, 'Color', soft, 'VerticalAlignment', 'middle');
-  text(ax, XL(2) - 0.15, opts.ref_m(1), sprintf('ref %d m', opts.ref_m(1)), 'FontSize', 6.5, 'Color', ink, 'HorizontalAlignment', 'right', 'VerticalAlignment', 'bottom');
+  % inside the firn band, below its line: above it would sit on the panel title
+  text(ax, XL(2) - 0.15, opts.ref_m(1), sprintf('ref %d m', opts.ref_m(1)), 'FontSize', 6.5, 'Color', ink, 'HorizontalAlignment', 'right', 'VerticalAlignment', 'top');
   text(ax, XL(2) - 0.15, opts.ref_m(2), sprintf('ref %d m', opts.ref_m(2)), 'FontSize', 6.5, 'Color', ink, 'HorizontalAlignment', 'right', 'VerticalAlignment', 'top');
 end
-lg = legend(hl, {sprintf('far field (\\geq %.1f km), reference %d m', opts.split_km, opts.ref_m(1)), ...
-                 sprintf('near field (< %.1f km), reference %d m', opts.split_km, opts.ref_m(1)), ...
-                 sprintf('far field, reference %d m', opts.ref_m(2)), ...
-                 sprintf('near field, reference %d m', opts.ref_m(2))}, ...
+lg = legend(hl, {sprintf('Far, %d m', opts.ref_m(1)), sprintf('Near, %d m', opts.ref_m(1)), ...
+                 sprintf('Far, %d m', opts.ref_m(2)), sprintf('Near, %d m', opts.ref_m(2))}, ...
   'Position', [0.30 0.905 0.42 0.085], 'FontSize', 7, 'NumColumns', 2);
 set(lg, 'Box', 'off');
-annotation(h, 'textbox', [x0 0.0 0.90 0.085], 'String', ...
-  ['Line means of the trend-controlled coherent stack, weighted by the per-pass jackknife sigma; bands are 1 sigma. ' ...
-   'With the 5 m reference every line carries a response that is the same from 40 m to the bottom of the column, ' ...
-   'in the far field as in the near field: a change between the reference and the column, confined to the shallow firn. ' ...
-   'Referenced at 60 m, the far field is zero and only the near-hinge column moves.'], ...
-  'EdgeColor', 'none', 'FontSize', 6.8, 'Color', soft, 'HorizontalAlignment', 'left', 'VerticalAlignment', 'bottom');
 out_fn = fullfile(opts.out_dir, 'EAGER_2022_tidal_stack_depth.png');
 print(h, out_fn, '-dpng', sprintf('-r%d', GRL.dpi)); close(h);
 fprintf('Wrote %s\n', out_fn);

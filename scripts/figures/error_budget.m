@@ -40,9 +40,9 @@
 addpath(fileparts(fileparts(fileparts(mfilename('fullpath')))));   % +vdef
 addpath(fileparts(mfilename('fullpath')));            % grl_figure
 
-root    = '/kucresis/scratch/hoffmana_sta/vvel/2022_Antarctica_Ground';
-mp_dir  = '/cresis/dataproducts/opr_data/accum/2022_Antarctica_Ground/CSARP_multipass';
-net_dir = fullfile(root,'CSARP_vvel_net');
+PD      = vdef.productDirs();                        % the build every figure is drawn from
+mp_dir  = PD.mp_dir;
+net_dir = PD.net_dir;
 out_dir = vdef.figureDir();
 PASS_NAME = 'EAGER_2022_GL3';
 REF_DEPTH = 100; MAX_BASELINE = 10;

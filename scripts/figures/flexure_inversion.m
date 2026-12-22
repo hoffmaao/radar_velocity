@@ -125,11 +125,11 @@ if isfinite(xlo) && xhi > xlo, xlim(ax, [xlo xhi]); end
 grid(ax,'on'); box(ax,'on');
 xlabel(ax,'Seaward distance (km)');
 if isfield(D,'tide') && strcmp(D.tide,'cats')
-  ylabel(ax,'a(x) (m per m of CATS2008 tide)');
+  ylabel(ax,'Tidal admittance (m/m)');
 else
   ylabel(ax,'a(x) (line-mean units)');
 end
-title(ax,'(a)  Tidal admittance and fitted beam');
+title(ax,'(a)');
 legend(ax, hleg, lleg, 'Location','SouthEast');
 yl = get(ax,'YLim');
 text(xlo+0.15, yl(1)+0.92*diff(yl), 'triangles: fitted clamp', ...
@@ -162,7 +162,7 @@ if ~isempty(ib)
   % straight down the floor of the valley, which is what makes the point.
   plot(ax, log10(Rb.E_grid/1e9), Rb.x0_profile/1e3, 'w-', 'LineWidth', 1.2);
   plot(ax, log10(Rb.E/1e9), Rb.x0/1e3, 'w+', 'MarkerSize', 12, 'LineWidth', 2);
-  caxis(ax,[0 ZCAP]); colorbar('peer', ax);
+  caxis(ax,[0 ZCAP]); colorbar(ax);   %#ok<CAXIS> clim() is not in Octave 8
   % Zoom to where the misfit is still on scale, padded. The search grid is
   % deliberately far wider than the answer - it has to be, to show the
   % minimum is interior - but drawn in full a precise fit is one dark pixel
@@ -177,7 +177,7 @@ if ~isempty(ib)
     ylim(ax, [xy(1)-py, xy(2)+py]);
   end
   xlabel(ax,'log_{10} E* (GPa)'); ylabel(ax,'Clamp position (km)');
-  title(ax, sprintf('(b)  Misfit surface, %s', shortname(L(ib).name)));
+  title(ax, sprintf('(b)  %s', shortname(L(ib).name)));
 end
 
 % ---- (c) profiled misfit
@@ -200,8 +200,8 @@ if isfinite(elo) && ehi > elo
   xlim(ax, [elo ehi]);
 end
 set(ax,'XScale','log'); grid(ax,'on'); box(ax,'on'); ylim(ax,[0 9]);
-xlabel(ax,'E* (GPa)'); ylabel(ax,'\Delta misfit / data variance');
-title(ax,'(c)  What the data bound');
+xlabel(ax,'E* (GPa)'); ylabel(ax,'Misfit increase (\sigma^2)');
+title(ax,'(c)');
 
 % ---- (d) the thickness lever
 ax = axes('parent',hf,'Position',[0.57 0.09 0.36 0.36]);
@@ -225,8 +225,8 @@ for hh = [265 295]
 end
 text(266, yl(2)/1.5, 'ApRES', 'parent', ax, 'FontSize', 8);
 text(296, yl(2)/3.5, 'radar', 'parent', ax, 'FontSize', 8);
-xlabel(ax,'Assumed ice thickness (m)'); ylabel(ax,'E* (GPa)');
-title(ax,'(d)  E* moves as h^{-3}');
+xlabel(ax,'Ice thickness (m)'); ylabel(ax,'E* (GPa)');
+title(ax,'(d)');
 text(xr(2)-5, 0.75, 'Elgart+ 2025, three Ross sites', 'parent', ax, ...
   'FontSize', 8, 'HorizontalAlignment', 'right');
 

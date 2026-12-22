@@ -9,7 +9,7 @@
 %             three days of surveying
 %
 %   Beside the map panel, in the figure margin, sit three STATIC locator
-%   insets - the true-scale nested chain survey_locator.m defines as its
+%   insets - the true-scale nested chain survey_locator.py defines as its
 %   panels (a)-(c); see the locator-insets block below and that file for
 %   the rationale.
 %
@@ -33,10 +33,19 @@
 %   model live:
 %     /opt/sw/matlab/2024b/bin/matlab -batch "run('.../eastwind_survey_movie.m')"
 %
-%   The output is Motion JPEG AVI rather than MPEG-4 because the Linux
-%   MATLAB on the server has no MPEG-4 VideoWriter profile and no ffmpeg is
-%   available; VLC and QuickTime both play it. Copy the result into figs/
-%   locally (gitignored - a 200+ MB artefact, not a repo file).
+%   OUTPUT FORMAT. MPEG-4 (.mp4) wherever VideoWriter offers that profile
+%   (macOS, Windows). The Linux MATLAB on the server has none and no ffmpeg,
+%   so there it writes a high-quality Motion JPEG AVI, to be encoded to
+%   H.264 MP4 locally:
+%     ffmpeg -i EAGER_2022_survey_movie.avi -c:v libx264 -crf 18 \
+%       -pix_fmt yuv420p -movflags +faststart EAGER_2022_survey_movie.mp4
+%   The movie is gitignored - a 200+ MB artefact, not a repo file.
+%
+%   WHITE BACKGROUND, ENFORCED. The figure and every axes are set white and
+%   hardcopy inversion is off, and each frame's corner pixel is checked to
+%   be pure white before it is written: a desktop MATLAB in dark mode
+%   exports black figures (see grl_figure), and a movie rendered that way
+%   must fail rather than be written.
 
 TMD_DIR   = '/kucresis/scratch/hoffmana_sta/scripts/TMD';
 GIS_DIR   = '/kucresis/scratch/hoffmana_sta/vvel/gis';
@@ -48,14 +57,22 @@ LIMA_TIF  = fullfile(GIS_DIR,'lima','tiff_90pct','00000-20080319-092059124.tif')
 % map panel and the neighbourhood inset.
 REMA_TIF  = fullfile(GIS_DIR,'rema','17_33_10m_v2.0_browse.tif');
 CATS      = fullfile(TMD_DIR,'usapdc_601772','CATS2008_v2023.nc');
-MP_DIR    = '/cresis/dataproducts/opr_data/accum/2022_Antarctica_Ground/CSARP_multipass';
 addpath(fileparts(fileparts(fileparts(mfilename('fullpath')))));   % +vdef
+MP_DIR    = vdef.productDirs().mp_dir;   % the build every figure is drawn from; pass positions only
 addpath(fileparts(mfilename('fullpath')));            % grl_figure, map helpers
 OUT_DIR   = vdef.figureDir();
 PASS_NAMES = vdef.surveyLines();   % EAGER_2022 duplicates GL1
 
-STEP_MIN  = 3;      % [min] animation time step
-FPS       = 24;     % 40 -> 16 (2.5x slower) -> 24 (1.5x faster again)
+% VARIABLE PACE: the clock runs slowly while the radar is moving and
+% quickly between passes, easing from one to the other over RAMP_MIN either
+% side of each pass, so the movie lingers on the survey and skips the idle
+% days. Speed-ups are 24 fps x step: 24 min of survey per second of movie
+% during a pass, 8 h per second between passes.
+STEP_RUN  = 1;      % [min] clock step per frame while a pass is running
+STEP_IDLE = 20;     % [min] clock step per frame between passes
+RAMP_MIN  = 30;     % [min] ease between the two around each pass
+STEP_TIDE = 3;      % [min] sampling of the drawn tide curve (not the frames)
+FPS       = 24;
 N_TIDE_PT = 12;     % points across the array that the mean tide averages over
 ZOOM_OUT  = 1.15;   % how far to pull the map back from the survey extent
 LIMA_DEC  = 20;     % decimation for the continent inset
@@ -92,7 +109,7 @@ fprintf('%d distinct traverses from %d products\n', numel(P), numel(PASS_NAMES))
 t0 = min([P.t0]); t1 = max([P.t1]);
 fprintf('window %s to %s UTC (%.2f days)\n', ...
   datestr(epoch2dn(t0),'yyyy-mm-dd HH:MM'), datestr(epoch2dn(t1),'yyyy-mm-dd HH:MM'), ...
-  (t1-t0)/86400);
+  (t1-t0)/86400);  %#ok<DATST> datenum time base: TMD and the dated tide axis use it
 
 %% Local map frame, equal scale
 alllat = [P.lat]; alllon = [P.lon];
@@ -107,17 +124,29 @@ ps = projcrs(3031);
 
 %% Mean CATS2008 tide over the array
 pad = 0.15*86400;                       % show a little context either side
-tt  = (t0-pad) : STEP_MIN*60 : (t1+pad);
+% the drawn curve, on a fixed fine grid whatever the frame pacing
+tc  = (t0-pad) : STEP_TIDE*60 : (t1+pad);
+tcdn = epoch2dn(tc);
+% the frame clock: each step set by the distance to the nearest pass
+PT = [[P.t0]; [P.t1]];
+tt = tc(1);
+while tt(end) < tc(end)
+  d = min(max(0, max(PT(1,:) - tt(end), tt(end) - PT(2,:))));   % s to the nearest pass (0 inside)
+  w = min(1, d/(RAMP_MIN*60));
+  tt(end+1) = tt(end) + 60*(STEP_RUN + (STEP_IDLE - STEP_RUN)*w*w*(3 - 2*w)); %#ok<SAGROW> length unknown until the march ends; smoothstep ease
+end
+tt = min(tt, tc(end));
 tdn = epoch2dn(tt);
 
 idx = round(linspace(1, numel(alllat), N_TIDE_PT));
 plat = alllat(idx); plon = alllon(idx);
 fprintf('predicting CATS2008 at %d points across the array...\n', numel(plat));
-Z = nan(numel(plat), numel(tt));
+Z = nan(numel(plat), numel(tc));
 for q = 1:numel(plat)
-  Z(q,:) = tmd_predict(CATS, plat(q), plon(q), tdn, 'h');
+  Z(q,:) = tmd_predict(CATS, plat(q), plon(q), tcdn, 'h');
 end
 tide = mean(Z, 1, 'omitnan');
+tide_f = interp1(tc, tide, tt);          % the marker, at each frame's time
 spread = max(max(Z,[],1) - min(Z,[],1));
 fprintf('mean tide range %.3f m; max spread across the array %.3f m\n', ...
   max(tide)-min(tide), spread);
@@ -148,8 +177,9 @@ ink = [0 0 0]; ink_soft = [0.45 0.45 0.45];   % ink: all axis text
 accent = [0.165 0.471 0.839];   % #2a78d6
 hot    = [0.922 0.408 0.204];   % #eb6834
 
-h = figure('Visible','off','Position',[100 100 900 900],'Color','w');
+h = figure('Visible','off','Position',[100 100 900 900],'Color','w','InvertHardcopy','off');
 if exist('theme', 'file'), theme(h, 'light'); end   % not the OS dark mode (see grl_figure)
+set(h, 'Color', 'w');                                % after theme(), which can reset it
 axstyle = {'GridAlpha',0.15,'XColor',ink,'YColor',ink,'Box','off'};
 
 % Panel positions are literal and never touched again
@@ -165,18 +195,18 @@ axM_pos = [0.34 0.07 0.32 0.57];
 axM = axes('parent',h,'Position',axM_pos);
 
 % --- top: tide
-plot(axT, tdn, tide, '-', 'Color', ink_soft, 'LineWidth', 1.5); hold(axT,'on');
+plot(axT, tcdn, tide, '-', 'Color', ink_soft, 'LineWidth', 1.5); hold(axT,'on');
 % mark when the radar was actually running
 for k = 1:numel(P)
   plot(axT, epoch2dn([P(k).t0 P(k).t1]), [0 0]+min(tide)-0.06, '-', ...
     'Color', accent, 'LineWidth', 3);
 end
-hTideMark = plot(axT, tdn(1), tide(1), 'o', 'MarkerSize', 11, ...
+hTideMark = plot(axT, tdn(1), tide_f(1), 'o', 'MarkerSize', 11, ...
   'MarkerFaceColor', hot, 'MarkerEdgeColor','w', 'LineWidth', 1.5);
 grid(axT,'on'); set(axT, axstyle{:});
-xlim(axT, [tdn(1) tdn(end)]);
+xlim(axT, [tcdn(1) tcdn(end)]);
 ylim(axT, [min(tide)-0.12, max(tide)+0.30]);   % headroom for the clock
-datetick(axT,'x','mmm dd HH:MM','keeplimits');
+datetick(axT,'x','mmm dd HH:MM','keeplimits');  %#ok<DATIC> the tide axis is plotted in datenum, as TMD returns it
 ylabel(axT,'Mean tide over the array (m)','Color',ink);
 % timestamp, top right of the top panel
 hClock = text(axT, 0.985, 0.95, '', 'Units','normalized', ...
@@ -211,7 +241,7 @@ half_y = max(ZOOM_OUT*(max(sy_km)-min(sy_km))/2, ...
 half_x = half_y * panel_aspect;
 xlim(axM, mx + [-half_x half_x]);
 ylim(axM, my + [-half_y half_y]);
-% Printed so it can be checked against survey_locator.m, whose panel (d)
+% Printed so it can be checked against survey_locator.py, whose panel (d)
 % must be this same view for the true-scale box drawn in its panel (c) to
 % mean anything.
 fprintf(['map panel extent: x %.2f..%.2f km, y %.2f..%.2f km ' ...
@@ -228,7 +258,7 @@ if rema_underlay(axM, REMA_TIF)
 end
 
 % ---- locator insets: continent -> region -> neighbourhood -------------
-% The same chain survey_locator.m draws as panels (a)-(c), stacked in the
+% The same chain survey_locator.py draws as panels (a)-(c), stacked in the
 % empty margin to the LEFT of the map panel. Read top to bottom they answer
 % "where in Antarctica", then narrow twice into the map beside them.
 %
@@ -247,8 +277,8 @@ end
 % make the whole jump at once. Split into steps, the SMALLEST box here is
 % still ~7% of its inset, so nothing needs inflating and every box means
 % exactly what it looks like.
-REGION_KM = 400;   % must match survey_locator.m REGION_KM
-LOCAL_KM  = 30;    % must match survey_locator.m LOCAL_KM
+REGION_KM = 400;   % must match the panel frames of survey_locator.py
+LOCAL_KM  = 30;    % must match the panel frames of survey_locator.py
 INS_X = 0.10;   INS_W = 0.15;          % left margin, aligned with the tide
 INS_Y = [0.45 0.28 0.11];              % top to bottom, clear of both panels
 assert(INS_X + INS_W < axM_pos(1), ...
@@ -345,9 +375,16 @@ if PREVIEW_ONLY
   if isempty(af), frames = 1; else, frames = af(max(1,round(numel(af)/2))); end
   fprintf('PREVIEW_ONLY: rendering frame %d of %d to %s\n', frames, numel(tt), prev_fn);
 else
-  out_fn = fullfile(OUT_DIR,'EAGER_2022_survey_movie.avi');
-  v = VideoWriter(out_fn, 'Motion JPEG AVI'); % no MPEG-4 on this Linux MATLAB
-  v.FrameRate = FPS; v.Quality = 92;
+  % every axes white behind its content; image axes are covered by their raster
+  set(findall(h, 'Type', 'axes'), 'Color', 'w');
+  if any(strcmp({VideoWriter.getProfiles().Name}, 'MPEG-4'))
+    out_fn = fullfile(OUT_DIR,'EAGER_2022_survey_movie.mp4');
+    v = VideoWriter(out_fn, 'MPEG-4');
+  else                                        % the server: encode to MP4 locally
+    out_fn = fullfile(OUT_DIR,'EAGER_2022_survey_movie.avi');
+    v = VideoWriter(out_fn, 'Motion JPEG AVI');
+  end
+  v.FrameRate = FPS; v.Quality = 95;
   open(v);
   frames = 1:numel(tt);
   fprintf('rendering %d frames to %s\n', numel(tt), out_fn);
@@ -359,8 +396,8 @@ end
 
 for f = frames
   now_t = tt(f);
-  set(hTideMark, 'XData', tdn(f), 'YData', tide(f));
-  set(hClock, 'String', datestr(epoch2dn(now_t),'yyyy-mm-dd HH:MM UTC'));
+  set(hTideMark, 'XData', tdn(f), 'YData', tide_f(f));
+  set(hClock, 'String', datestr(epoch2dn(now_t),'yyyy-mm-dd HH:MM UTC'));  %#ok<DATST> the movie clock, on the same datenum base
 
   % Which traverse, if any, is running right now
   act = find(now_t >= [P.t0] & now_t <= [P.t1], 1);
@@ -382,7 +419,10 @@ for f = frames
     print(h, prev_fn, '-dpng', '-r96');
   else
     % print -RGBImage rather than getframe: reliable on a headless display
-    writeVideo(v, print(h,'-RGBImage','-r96'));
+    fr = print(h,'-RGBImage','-r96');
+    assert(all(fr(1,1,:) == 255) && all(fr(end,end,:) == 255), ...
+      'frame %d background is not white (dark theme?)', f);
+    writeVideo(v, fr);
     if mod(f,200)==0, fprintf('  frame %d/%d\n', f, numel(tt)); end
   end
 end
@@ -435,5 +475,5 @@ end
 %% ========================================================================
 function dn = epoch2dn(t)
 % OPR gps_time is seconds since 1970-01-01
-dn = datenum(1970,1,1) + t/86400;
+dn = datenum(1970,1,1) + t/86400;  %#ok<DATNM> TMD takes datenum
 end

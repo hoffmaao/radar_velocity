@@ -57,7 +57,7 @@ end
 set(ax, 'XLim', lim*[-1 1], 'YLim', lim*[-1 1], 'DataAspectRatio', [1 1 1], 'FontSize', 7.5, 'Box', 'off', ...
   'TickDir', 'out', 'Layer', 'top');
 xlabel(ax, 'In-phase response (mm/m)', 'FontSize', 7.5); ylabel(ax, 'Quadrature response (mm/m)', 'FontSize', 7.5);
-title(ax, '(a)  Near hinge, reference 5 m', 'FontWeight', 'normal', 'FontSize', 8);
+title(ax, '(a)', 'FontWeight', 'normal', 'FontSize', 8);
 legend(ax, hl, strrep({OUT.name}, 'EAGER_2022_', ''), 'Location', 'south', 'NumColumns', 4, 'FontSize', 6.5, 'Box', 'off');
 
 % (b) lag per line and across the lines, both references
@@ -80,7 +80,7 @@ end
 set(ax, 'XLim', [0.4 6.6], 'YLim', yl, 'XTick', [1:numel(names)-1 numel(names)+1], 'XTickLabel', names, ...
   'FontSize', 7.5, 'Box', 'off', 'TickDir', 'out', 'Layer', 'top');
 ylabel(ax, 'Response lag (h)', 'FontSize', 7.5);
-title(ax, '(b)  Lag behind the tide', 'FontWeight', 'normal', 'FontSize', 8);
+title(ax, '(b)', 'FontWeight', 'normal', 'FontSize', 8);
 legend(ax, hr, {P.label}, 'Location', 'southwest', 'FontSize', 6.5, 'Box', 'off');
 
 % (c) one diurnal cycle with the reference-5 m across-line lag
@@ -95,7 +95,7 @@ plot(ax, [0 T], [0 0], '-', 'Color', soft, 'LineWidth', 0.5);
 set(ax, 'XLim', [0 T], 'YLim', [-1.25 1.25], 'XTick', 0:6:24, 'YTick', -1:1:1, 'FontSize', 7.5, 'Box', 'off', ...
   'TickDir', 'out', 'Layer', 'top');
 xlabel(ax, 'Elapsed time (h)', 'FontSize', 7.5); ylabel(ax, 'Normalized amplitude', 'FontSize', 7.5);
-title(ax, sprintf('(c)  Strain rate leads the tide by %.1f h', T/4 - tau), 'FontWeight', 'normal', 'FontSize', 8);
+title(ax, '(c)', 'FontWeight', 'normal', 'FontSize', 8);   % the lead, T/4 - tau, is printed by tidal_phase
 legend(ax, [h1 h2 h3], {'tide', 'strain', 'strain rate'}, 'Location', 'southwest', 'FontSize', 6.5, 'Box', 'off');
 
 out_fn = fullfile(opts.out_dir, 'EAGER_2022_tidal_phase.png');

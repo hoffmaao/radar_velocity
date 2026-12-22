@@ -23,7 +23,7 @@ here = fileparts(mfilename('fullpath'));
 addpath(fileparts(fileparts(here))); addpath(here);
 def = struct('out_dir', vdef.figureDir(), ...
   'files', {{'tidal_stack_nozc.mat', 'tidal_stack_nozc_ref60.mat'}}, ...
-  'labels', {{'Reference 5 m: firn and ice column', 'Reference 60 m: ice column alone'}}, ...
+  'labels', {{'5 m reference', '60 m reference'}}, ...
   'field', 'a_t', 'sd_field', 'a_t_sd', 'view', [-38 22], 'clim', 4, 'nsig', 2, ...
   'zmax', 320, 'xex', 1, 'yex', 4, 'zex', 8, 'rg', 'radargrams_nozc.mat');
 fn = fieldnames(def);
@@ -40,11 +40,12 @@ A = load(fullfile(opts.out_dir, opts.files{1})); OUT0 = A.OUT;
 
 RG = []; if exist(fullfile(opts.out_dir, opts.rg), 'file'), RG = load(fullfile(opts.out_dir, opts.rg)); end
 np = numel(opts.files);
-[h, GRL] = grl_figure(170, 75*np + 12); set(0, 'CurrentFigure', h);
-ph = (1 - 0.10) / np;
+[h, GRL] = grl_figure(170, 80*np + 12); set(0, 'CurrentFigure', h);
+ph = (1 - 0.10) / np;                    % each panel's slot; the axes take less, so a panel's
+                                         % title clears the along-track label of the one above
 for p = 1:np
   B = load(fullfile(opts.out_dir, opts.files{p})); OUT = B.OUT;
-  ax = axes('parent', h, 'Position', [0.02 1 - p*ph + 0.01 0.84 ph - 0.03]); hold(ax, 'on');
+  ax = axes('parent', h, 'Position', [0.02 1 - p*ph + 0.03 0.76 ph - 0.08]); hold(ax, 'on');
   for k = 1:numel(OUT)
     O = OUT(k); [s, n] = rotate(O, ps, u, org);
     [s, o] = sort(s); n = n(o);
@@ -65,8 +66,12 @@ for p = 1:np
       sg = ((xg - org(1))*u(1) + (yg - org(2))*u(2))/1e3; ng = ((xg - org(1))*(-u(2)) + (yg - org(2))*u(1))/1e3;
       hb = plot3(ax, sg*opts.xex, ng*opts.yex, -G.base(:)/1e3*opts.zex, '-', 'Color', [0.05 0.25 0.55], 'LineWidth', 1.6);
     end
-    text(ax, se(1)*opts.xex - 0.15, ne(1)*opts.yex, 0.05, strrep(O.name, 'EAGER_2022_', ''), 'FontSize', 7, ...
-      'HorizontalAlignment', 'right');
+    % at the seaward end, staggered outward line by line with a leader
+    % line: the track ends sit closer on the page than a label is tall
+    xl_ = se(end)*opts.xex + 0.15 + 0.55*(k - 1);
+    plot3(ax, [se(end)*opts.xex xl_ - 0.03], ne(end)*opts.yex*[1 1], [0 0], '-', 'Color', [0.6 0.6 0.6], 'LineWidth', 0.4);
+    text(ax, xl_, ne(end)*opts.yex, 0, strrep(O.name, 'EAGER_2022_', ''), ...
+      'FontSize', 6.5, 'HorizontalAlignment', 'left', 'VerticalAlignment', 'middle');
   end
   % hinge line and the 60 m reference level
   yl = ylim(ax);
@@ -77,18 +82,14 @@ for p = 1:np
   zt = 0:50:300; set(ax, 'ZTick', -fliplr(zt)/1e3*opts.zex, 'ZTickLabel', arrayfun(@num2str, fliplr(zt), 'uni', 0));
   xt = -0.5:0.5:4.5; set(ax, 'XTick', xt*opts.xex, 'XTickLabel', arrayfun(@(v) sprintf('%g', v), xt, 'uni', 0));
   yt = -0.2:0.2:0.2; set(ax, 'YTick', yt*opts.yex, 'YTickLabel', arrayfun(@(v) sprintf('%g', v), yt, 'uni', 0));
-  xlabel(ax, 'Along survey (km)', 'FontSize', 7); ylabel(ax, sprintf('Across (km, \\times%d)', opts.yex), 'FontSize', 7);
+  xlabel(ax, 'Along track (km)', 'FontSize', 7); ylabel(ax, sprintf('Across track (km, \\times%d)', opts.yex), 'FontSize', 7);
   zlabel(ax, sprintf('Depth (m, \\times%d)', opts.zex), 'FontSize', 7);
   title(ax, sprintf('(%s)  %s', char('a' + p - 1), opts.labels{p}), 'FontWeight', 'normal', 'FontSize', 8);
   colormap(ax, dmap); clim(ax, [-opts.clim opts.clim]);
   if exist('hb', 'var'), legend(ax, hb, 'ice base', 'Location', 'southwest', 'FontSize', 7, 'Box', 'off'); end
 end
-cb = colorbar(ax, 'Position', [0.90 0.25 0.015 0.5]);
-set(cb, 'FontSize', 7, 'TickDirection', 'out'); set(cb.Label, 'String', 'mm per m of tide', 'FontSize', 7);
-annotation(h, 'textbox', [0.03 0 0.86 0.06], 'String', ...
-  sprintf(['Each curtain is one survey line at its true position: response of every 500 m block at every depth, trend-controlled coherent stack. ' ...
-   'Full colour at %d sigma (per-pass jackknife), washed toward neutral below. Across-track and depth exaggerated.'], opts.nsig), ...
-  'EdgeColor', 'none', 'FontSize', 6.5, 'Color', [0.5 0.5 0.5], 'VerticalAlignment', 'bottom');
+cb = colorbar(ax, 'Position', [0.70 0.25 0.015 0.5]);   % beside the fences, not at the page edge
+set(cb, 'FontSize', 7, 'TickDirection', 'out'); set(cb.Label, 'String', 'Tidal response (mm/m)', 'FontSize', 7);
 out_fn = fullfile(opts.out_dir, 'EAGER_2022_tidal_stack_fence.png');
 print(h, out_fn, '-dpng', sprintf('-r%d', GRL.dpi)); close(h);
 fprintf('Wrote %s\n', out_fn);

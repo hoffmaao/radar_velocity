@@ -135,7 +135,7 @@ if u.'*sea < 0, u = -u; end               % +x' points seaward
 nrm = [-u(2); u(1)];                       % +y' is +90 deg from the survey axis
 org = [mean([L.x0]); mean([L.y0])];
 rot = @(x, y) deal((x - org(1))*u(1) + (y - org(2))*u(2), (x - org(1))*nrm(1) + (y - org(2))*nrm(2));
-for i = 1:numel(L), [L(i).xr, L(i).yr] = rot(L(i).X, L(i).Y); end %#ok<AGROW>
+for i = 1:numel(L), [L(i).xr, L(i).yr] = rot(L(i).X, L(i).Y); end
 fprintf('survey axis %.1f deg from grid east; origin at the mean seaward-frame zero\n', ...
   atan2d(u(2), u(1)));
 
@@ -163,22 +163,15 @@ if ~isempty(AP)
 end
 fprintf('%d ApRES site(s) inside the survey frame\n', numel(AP));
 
-W = 170; ML = 13; MR = 19; TT = 4.6; GAP = 2.2; MB = 10; CAP = 8.5; MT = 1.0;
+W = 170; ML = 13; MR = 19; TT = 4.6; GAP = 2.2; MB = 10; CAP = 1.0; MT = 1.0;
 aw = W - ML - MR; ah = aw*diff(yl)/diff(xl);
 H = MT + NP*(TT + ah) + (NP-1)*GAP + MB + CAP;
 [h, GRL] = grl_figure(W, H); set(0,'CurrentFigure',h);
 nx = @(mm) mm/W; ny = @(mm) mm/H;
 ybot = @(p) H - MT - p*TT - (p-1)*GAP - p*ah;          % panel bottom, mm
-med = @(fn) strjoin(arrayfun(@(l) sprintf('%s %s', l.lab, fn(l)), L, 'uni', 0), ',  ');
-if strcmp(opts.files{1}, opts.files{2})
-  tb = sprintf('(b)  %s,  at %d m', opts.labels{2}, opts.zref);
-else
-  tb = sprintf('(b)  %s;  pairs: %s', opts.labels{2}, med(@(l) sprintf('%d\x2192%d', l.npa, l.npb)));
-end
 panels = { ...
-  sprintf('(a)  %s,  at %d m', opts.labels{1}, opts.zref), tb, ...
-  sprintf('(c)  Change (b - a) in combined sigma;  median |change|: %s', ...
-    med(@(l) sprintf('%.2f', median(abs(l.z), 'omitnan'))))};
+  sprintf('(a)  %s', opts.labels{1}), sprintf('(b)  %s', opts.labels{2}), ...
+  '(c)  Change'};
 AX = gobjects(1, NP);
 for p = 1:NP
   pos = [nx(ML) ny(ybot(p)) nx(aw) ny(ah)];
@@ -211,9 +204,9 @@ for p = 1:NP
     'YColor', PAL.ink, 'TickDir', 'out', 'TickLength', [0.004 0.004], 'Layer', 'top', ...
     'XTick', ceil(2*xl(1))/2:0.5:floor(xl(2)), 'YTick', -0.4:0.2:0.4);
   grid(ax, 'on'); set(ax, 'GridAlpha', 0.10);
-  ylabel(ax, 'Across (km)', 'FontSize', 7);
+  ylabel(ax, 'Across track (km)', 'FontSize', 7);
   if p == NP
-    xlabel(ax, 'Distance along the survey (km), zero at the mean grounding-end hinge', 'FontSize', 7.5);
+    xlabel(ax, 'Along track (km)', 'FontSize', 7.5);
   else
     set(ax, 'XTickLabel', []);
   end
@@ -228,21 +221,14 @@ cbx = nx(ML + aw + 2.5); cbw = nx(2.2);
 cb = colorbar(AX(2), 'eastoutside');
 set(cb, 'Position', [cbx ny(ybot(2)) cbw ny(ybot(1) + ah - ybot(2))], 'FontSize', 7, ...
   'Color', PAL.ink, 'TickDirection', 'out');
-set(cb.Label, 'String', 'mm per m of tide', 'FontSize', 7);
-cap = sprintf(['Each segment is one block at its own position: EPSG:3031, rotated so the survey ' ...
-   'runs left to right, true scale. (a, b) reach full colour at %d sigma and wash toward ' ...
-   'neutral below it.'], NSIG);
+set(cb.Label, 'String', 'Tidal response (mm/m)', 'FontSize', 7);
 if NP == 3
   cb3 = colorbar(AX(3), 'eastoutside');
   set(cb3, 'Position', [cbx ny(ybot(3)) cbw ny(ah)], 'FontSize', 7, 'Color', PAL.ink, ...
     'TickDirection', 'out', 'Ticks', linspace(-DCLIM, DCLIM, 5));
-  set(cb3.Label, 'String', 'sigma', 'FontSize', 7);
-  cap = [cap ' (c) is not washed, so neutral means unchanged.'];
+  set(cb3.Label, 'String', 'Change (\sigma)', 'FontSize', 7);
 end
 for p = 1:NP, set(AX(p), 'Position', [nx(ML) ny(ybot(p)) nx(aw) ny(ah)]); end
-annotation(h, 'textbox', [nx(ML) 0 nx(aw + 6) ny(CAP)], 'String', cap, ...
-  'EdgeColor', 'none', 'FontSize', 6.8, 'Color', PAL.soft, 'Margin', 0, ...
-  'HorizontalAlignment', 'left', 'VerticalAlignment', 'middle');
 
 out_fn = fullfile(opts.out_dir, opts.out_name);
 print(h, out_fn, '-dpng', sprintf('-r%d', GRL.dpi)); close(h);
@@ -274,27 +260,6 @@ end
 xb = T.x_flip_ref + O.x_sea(:) / T.x_flip_sign;
 assert(all(xb >= at(1) - 1 & xb <= at(end) + 1), '%s: blocks fall off the fit track', O.name);
 lat = interp1(at, la, xb, 'linear'); lon = interp1(at, lo, xb, 'linear');
-end
-
-%% ========================================================================
-function [sx, sy] = block_segments(x, y)
-%BLOCK_SEGMENTS One segment per block, from the midpoint with its landward
-%   neighbour to the midpoint with its seaward one (half a spacing beyond
-%   the end blocks), NaN-separated so ribbon_line colours each by its own
-%   block and never bridges two.
-n = numel(x); x = x(:); y = y(:);
-mx = (x(1:end-1) + x(2:end))/2; my = (y(1:end-1) + y(2:end))/2;
-ex0 = [2*x(1) - mx(1); mx]; ey0 = [2*y(1) - my(1); my];
-ex1 = [mx; 2*x(end) - mx(end)]; ey1 = [my; 2*y(end) - my(end)];
-sx = reshape([ex0 ex1 nan(n,1)].', [], 1); sy = reshape([ey0 ey1 nan(n,1)].', [], 1);
-end
-
-%% ========================================================================
-function [vv, ss] = block_values(v, s)
-%BLOCK_VALUES Each block's value repeated at both ends of its segment.
-n = numel(v);
-vv = reshape([v(:) v(:) nan(n,1)].', [], 1);
-if isempty(s), ss = []; else, ss = reshape([s(:) s(:) nan(n,1)].', [], 1); end
 end
 
 %% ========================================================================
