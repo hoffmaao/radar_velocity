@@ -110,6 +110,17 @@ assert(all(isnan(N5.x(6:10))), ...
 fprintf('5. disconnected: %d of %d epochs solved, rest NaN\n', ...
   nnz(isfinite(N5.x)), Nep);
 
+% Exact data leave residuals of rounding error only, which must not be
+% mistaken for noise: every pair of every such network has to survive.
+NEXACT = 200; nbad = 0;
+for t = 1:NEXACT
+  xr = randn(1,Nep);
+  Nr = vdef.invertNetwork(sub, xr(sub(:,2)) - xr(sub(:,1)), []);
+  nbad = nbad + (nnz(Nr.used) ~= size(sub,1) - 1);   % all but the isolated pair
+end
+assert(nbad == 0, 'rounding error rejected pairs in %d of %d exact networks', nbad, NEXACT);
+fprintf('   %d exact networks: no pair rejected on rounding error\n', NEXACT);
+
 %% 6. Many rows invert independently
 Nz = 40;
 prof = (1:Nz).'/Nz;                       % depth-dependent scaling

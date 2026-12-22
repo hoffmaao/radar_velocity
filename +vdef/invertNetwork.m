@@ -107,7 +107,10 @@ for r = 1:Nrow
     rr = res(ok);
     s  = 1.4826 * median(abs(rr - median(rr)));
     if ~(s > 0), break; end
-    bad = ok & (abs(res) > opts.n_sigma * s);
+    % on exact data s is itself rounding error, and which pairs it rejects
+    % then depends on the machine: nothing at that level is an outlier
+    round_off = 1e3 * eps * max(abs(y(ok)));
+    bad = ok & (abs(res) > max(opts.n_sigma * s, round_off));
     if ~any(bad), break; end
     ok(bad) = false;
     if nnz(ok) < opts.min_pairs, break; end
