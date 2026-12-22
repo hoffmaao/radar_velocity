@@ -37,7 +37,9 @@ THREE CORRECTIONS THIS FIGURE APPLIES.
     derivative, and the covariance is inflated by the MEASURED residual
     correlation length. Panel (b)'s band is what that buys.
 
-WHAT THE FIGURE SHOWS. The two strain profiles are PARALLEL. Decomposed
+WHAT THE FIGURE SHOWS. Line GL2 against GA04. One line is noisy: it agrees
+with the ApRES within its errors but does not resolve the gradient. The
+four lines pooled, printed beside it, do. Pooled, the two strain profiles are PARALLEL. Decomposed
 in panel (c), the bending curvature - the gradient of strain with depth,
 which is what the tide actually drives - agrees between the instruments,
 while a depth-uniform offset of about 4 mm per 100 m does not. So the
@@ -79,6 +81,7 @@ APRES = os.path.expanduser("~/projects/EAGER_ApRES/results")
 OUT = os.path.join(ROOT, "figs", "EAGER_2022_apres_radar_depth.png")
 
 SITE = "GA04"
+LINE = "GL2"                  # drawn: it passes 74 m from the site and carries the rheology (flexure_joint.py)
 DT_LO, DT_HI = 0.01, 0.1      # d; the rate method needs SHORT pairs
 ZLO, ZHI, ZSTEP = 30.0, 220.0, 2.0
 FIT_LO, FIT_HI = 45.0, 210.0  # where both instruments have real coverage
@@ -185,12 +188,13 @@ def apres_profile(with_rate=False):
     return out + (1e3 * C, 1e3 * CS) if with_rate else out
 
 
-def radar_profile():
+def radar_profile(line=LINE):
+    """The radar's profile at the site: one line's, or the four lines pooled (line=None)."""
     rows = list(csv.DictReader(
         [l for l in open(RADAR_CSV) if not l.startswith("#")]))
     z = np.array([float(r["depth_m"]) for r in rows])
-    v = np.array([float(r["pooled"]) for r in rows])
-    e = np.array([float(r["formal"]) for r in rows])
+    v = np.array([float(r["v_" + line if line else "pooled"]) for r in rows])
+    e = np.array([float(r["e_" + line if line else "formal"]) for r in rows])
     return z, v, e
 
 
@@ -237,7 +241,7 @@ def main():
     za, ma, ea, npair = apres_profile()
 
     F = {}
-    for nm, (z, m, e) in (("radar", (zr, mr, er)), ("ApRES", (za, ma, ea))):
+    for nm, (z, m, e) in (("radar", (zr, mr, er)), ("ApRES", (za, ma, ea)), ("pooled", radar_profile(None))):
         s = (z >= FIT_LO) & (z <= FIT_HI)
         F[nm] = legendre_fit(z[s], m[s], e[s])
 
@@ -256,16 +260,20 @@ def main():
     # sigma comparison of slope and offset prints to stdout for the caption.
     # Single column: a small canvas with the paper's type sizes, so the text
     # is large beside the panels (printed at 8.5 cm, about 10 pt).
-    fig, ax = plt.subplots(1, 2, figsize=(5.8, 4.7), sharey=True,
-                           gridspec_kw=dict(wspace=0.14, left=0.15, right=0.98, top=0.82, bottom=0.21))
-    for nm, c, z, m, e in (("radar", ps.RADAR, zr, mr, er), ("ApRES", ps.INDEPENDENT, za, ma, ea)):
+    fig, ax = plt.subplots(1, 2, figsize=(5.8, 5.1), sharey=True,
+                           gridspec_kw=dict(wspace=0.14, left=0.15, right=0.98, top=0.765, bottom=0.19))
+    zp, mp, ep = radar_profile(None)
+    for nm, c, z, m, e, order in (("radar", ps.LINE_COLOR[LINE], zr, mr, er, 2), ("pooled", ps.RADAR, zp, mp, ep, 3), ("ApRES", ps.BLACK, za, ma, ea, 4)):
         f = F[nm]
-        s = (z >= FIT_LO) & (z <= FIT_HI)
-        ax[0].fill_betweenx(z[s], (m - e)[s], (m + e)[s], color=c, alpha=0.2, lw=0)
-        ax[0].plot(m[s], z[s], color=c, lw=1.0, alpha=0.7)
-        ax[0].plot(f["fit"], f["z"], color=c, lw=ps.LW + 0.8)
-        ax[1].fill_betweenx(f["z"], f["strain"] - f["sd"], f["strain"] + f["sd"], color=c, alpha=0.2, lw=0)
-        ax[1].plot(f["strain"], f["z"], color=c, lw=ps.LW + 0.8)
+        k = (z >= FIT_LO) & (z <= FIT_HI)
+        if nm == "radar":                                     # one noisy line: each depth with its error
+            ax[0].errorbar(m[k], z[k], xerr=e[k], ls="none", marker=ps.LINE_MARKER[LINE], ms=5, color=c, lw=1.0, zorder=order, **ps.OUTLINE)
+        else:
+            ax[0].fill_betweenx(z[k], (m - e)[k], (m + e)[k], color=c, alpha=0.2, lw=0, zorder=order)
+            ax[0].plot(m[k], z[k], color=c, lw=1.0, alpha=0.7, zorder=order)
+        ax[0].plot(f["fit"], f["z"], color=c, lw=ps.LW + 0.8, zorder=order + 3)
+        ax[1].fill_betweenx(f["z"], f["strain"] - f["sd"], f["strain"] + f["sd"], color=c, alpha=0.2, lw=0, zorder=order)
+        ax[1].plot(f["strain"], f["z"], color=c, lw=ps.LW + 0.8, zorder=order + 3)
     ax[0].set_xlabel("Displacement\n[mm m$^{-1}$]")
     ax[0].set_ylabel("Depth [m]")
     ax[1].set_xlabel("Strain\n[$10^{-5}$ m$^{-1}$]")
@@ -275,10 +283,11 @@ def main():
         ps.grid(a)
         ps.letter_above(a, lab)
     ax[0].set_yticks([50, 100, 150, 200])
-    ax[0].set_xlim(-2.4, 7.6); ax[0].set_xticks([0, 3, 6])
-    ax[1].set_xlim(-12, 8); ax[1].set_xticks([-10, -5, 0, 5])
-    ps.key(fig, [Line2D([], [], color=ps.RADAR, lw=ps.LW + 0.8, label="Profiling radar"),
-                 Line2D([], [], color=ps.INDEPENDENT, lw=ps.LW + 0.8, label="ApRES")], fontsize=15, handlelength=1.6)
+    ax[0].set_xlim(-14, 16); ax[0].set_xticks([-10, 0, 10])
+    ax[1].set_xlim(-18, 18); ax[1].set_xticks([-10, 0, 10])
+    ps.key(fig, [Line2D([], [], color=ps.LINE_COLOR[LINE], lw=ps.LW + 0.8, label="Radar, " + LINE),
+                 Line2D([], [], color=ps.RADAR, lw=ps.LW + 0.8, label="Radar, four lines"),
+                 Line2D([], [], color=ps.BLACK, lw=ps.LW + 0.8, label="ApRES " + SITE)], ncol=2, fontsize=14, handlelength=1.4, columnspacing=1.0)
     items = [("bending (strain gradient per 100 m)", 0),
              (f"depth-uniform level (strain at {Z_REF:.0f} m)", 2)]
 
@@ -289,11 +298,11 @@ def main():
     for nm, f in F.items():
         print(f"  {nm:6s} chi2/dof {f['chi2']:.2f}, residual correlation "
               f"length {f['L']:.0f} samples")
-    for lab, idx in items:
-        vr, ere = dec["radar"][idx], dec["radar"][idx + 1]
+    for lab, idx, who in [i + (w,) for w in ("radar", "pooled") for i in items]:
+        vr, ere = dec[who][idx], dec[who][idx + 1]
         va, ea_ = dec["ApRES"][idx], dec["ApRES"][idx + 1]
         ns = abs(vr - va) / math.hypot(ere, ea_)
-        print(f"  {lab:44s} radar {vr:+6.2f}+/-{ere:4.2f}  "
+        print(f"  {lab:44s} {LINE if who == 'radar' else who:6s} {vr:+6.2f}+/-{ere:4.2f}  "
               f"ApRES {va:+6.2f}+/-{ea_:4.2f}  {ns:4.1f} sigma")
 
 

@@ -6,7 +6,7 @@
       250 m windows along the grounding zone (thick bar: scatter between places beyond the errors). Bars 1 sigma.
   (b) modulus and loss angle of the ice at the diurnal tide: 68% and 95% regions of the four lines and the ApRES
       together (scripts/diagnostics/rheology_laws.py), with the values each law can take. An elastic beam lies on
-      the horizontal axis. Laboratory ice of Yamauchi et al. (2024, Fig. 11, read by eye) at 2.8 h and faster.
+      the horizontal axis. Laboratory ice of Yamauchi et al. (2024, Fig. 11, final area) at 2.8 h and faster.
 
 Writes figs/summary_observations.{png,pdf}. With --corrected, panel a shows the radar with one channel, with all
 three (scripts/diagnostics/channel_strain.py; the lines' disagreement in the errors), with each pair's far field

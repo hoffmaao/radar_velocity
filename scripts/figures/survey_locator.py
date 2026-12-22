@@ -3,7 +3,7 @@
   (a) Antarctica and (b) the Ross Island region, LIMA; (c) the
   neighbourhood and (d) the survey, REMA 10 m hillshade, with the main
   pass of each line, the MEaSUREs grounding line and the ApRES site used
-  in the paper. Each orange box is the frame of the next panel, at true
+  in the paper. Each black box is the frame of the next panel, at true
   scale. White dot: line start; black dot: line end, as on the sections.
 
 Rasters: data/gis/locator_rasters.npz, crops of the LIMA mosaic and the
@@ -20,6 +20,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 from matplotlib.patches import ConnectionPatch, Rectangle
+from matplotlib.patheffects import Normal, Stroke
 from pyproj import Transformer
 from scipy.io import loadmat
 
@@ -110,15 +111,16 @@ def main():
         ax.set_xlim(e[0], e[1]); ax.set_ylim(e[2], e[3])
         ax.set_aspect("equal")
         if nxt:
-            for lw, c in ((4.0, "white"), (2.0, ps.ORANGE)):
+            for lw, c in ((4.6, "white"), (2.0, ps.BLACK)):
                 ax.add_patch(Rectangle((nxt[0], nxt[2]), nxt[1] - nxt[0], nxt[3] - nxt[2], fill=False, ec=c, lw=lw, zorder=5))
     for a, b, e in ((axs[0], axs[1], exts[1]), (axs[1], axs[2], exts[2])):
         for k in (0, 1):
-            fig.add_artist(ConnectionPatch((e[k], e[2]), (k, 1), "data", "axes fraction", axesA=a, axesB=b, color=ps.ORANGE, lw=1.1, ls=":"))
-    for ax, km, c in zip(axs[:3], (1000, 100, 10), ("white", ps.BLACK, ps.BLACK)):
+            fig.add_artist(ConnectionPatch((e[k], e[2]), (k, 1), "data", "axes fraction", axesA=a, axesB=b, color=ps.BLACK, lw=1.1,
+                                           path_effects=[Stroke(linewidth=2.8, foreground="white"), Normal()]))    # the white shows it over the ocean
+    for ax, km, c, up in zip(axs[:3], (1000, 100, 10), ("white", ps.BLACK, ps.BLACK), (0.07, 0.85, 0.07)):     # b: clear of the connector
         ax.set_xticks([]); ax.set_yticks([])
         e = (ax.get_xlim(), ax.get_ylim())
-        x0, yb, w = e[0][0] + 0.07 * np.ptp(e[0]), e[1][0] + 0.07 * np.ptp(e[1]), np.ptp(e[1])
+        x0, yb, w = e[0][0] + 0.07 * np.ptp(e[0]), e[1][0] + up * np.ptp(e[1]), np.ptp(e[1])
         ax.plot([x0, x0 + km], [yb, yb], color=c, lw=3, solid_capstyle="butt", zorder=6)
         ax.text(x0 + km / 2, yb + 0.03 * w, "%d km" % km, color=c, ha="center", va="bottom", fontsize=13, zorder=6)
     axs[3].set_xticks(np.arange(275, 278.1, 1)); axs[3].set_yticks(np.arange(-1318, -1312.9, 1))
@@ -131,7 +133,7 @@ def main():
           Line2D([], [], color=ps.BLACK, lw=2.4, label="Grounding line"),
           Line2D([], [], marker="*", ms=16, color="white", ls="none", mec=ps.BLACK, mew=1.2, label="ApRES at GA04")]
     ps.key(fig, h, ncol=4)
-    print(ps.save_checked(fig, os.path.join(gl.FIGS, "EAGER_2022_survey_locator")))
+    print(ps.save_checked(fig, os.path.join(gl.FIGS, "EAGER_2022_survey_locator"), pad_inches=0.25))   # room for the letters' circles, which the tight crop ignores
 
 
 if __name__ == "__main__":

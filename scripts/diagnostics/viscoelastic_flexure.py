@@ -295,13 +295,16 @@ def compliance():
                     E0 * np.cos(d0) / 1e9, E0 * np.sin(d0) / 1e9, J1, J2, "  [solution on the search edge]" if edge else ""))
 
 
-# Yamauchi et al. (2024), Fig. 11: Young's modulus (final sample area) and attenuation of their polycrystalline
-# ice sample against frequency, READ OFF THE FIGURE BY EYE (about 5% in E, 10% in Q^-1); the paper's
-# supplementary data should replace these. Initial-area moduli are AREA_RATIO times these.
-LAB_F = np.array([1e-4, 2.2e-4, 4.6e-4, 1e-3, 2.2e-3, 4.6e-3, 1e-2, 2.2e-2, 4.6e-2, 0.1, 0.22, 0.46, 1, 2.2, 4.6, 10])
-LAB_E = np.array([2.0, 3.1, 3.8, 4.3, 4.9, 5.2, 5.6, 6.0, 6.5, 6.7, 7.0, 7.1, 7.4, 7.6, 7.8, 8.2]) * 1e9
-LAB_Q = np.array([0.60, 0.45, 0.37, 0.29, 0.24, 0.20, 0.18, 0.14, 0.11, 0.09, 0.08, 0.08, 0.08, 0.075, 0.063, 0.07])
-AREA_RATIO = (22.02 / 25.73) ** 2
+def lab(run="primary"):
+    """Yamauchi et al. (2024), Fig. 11, from their supplementary data: frequency [Hz], Young's modulus [Pa] with the
+    sample's initial and its final area, attenuation. The areas are two calculations from one measurement."""
+    rows = [l.strip().split(",") for l in open(os.path.join(ROOT, "data", "yamauchi_2024_fig11.csv")) if l.startswith(run)]
+    f, Ei, Ef, q = np.array([[float(v or "nan") for v in r[1:]] for r in rows]).T
+    return f, Ei * 1e9, Ef * 1e9, q
+
+
+LAB_F, LAB_E_INITIAL, LAB_E, LAB_Q = lab()                     # LAB_E: the final area, as in their Fig. 15
+AREA_RATIO = np.median(LAB_E_INITIAL / LAB_E)
 LAB_FM = E_U / 1.22e13          # their Maxwell frequency E_U / eta_diff at -10 C [Hz]
 
 

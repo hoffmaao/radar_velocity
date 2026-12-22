@@ -1,33 +1,24 @@
-"""Modulus and attenuation of the ice shelf at the tidal frequency, beside laboratory ice.
+"""Stiffness and attenuation of the floating ice at the tide, beside laboratory ice.
 
-The layout of Yamauchi et al. (2024, Rev. Sci. Instrum. 95, 075108,
-Fig. 11): (a) the magnitude of Young's modulus and (b) the attenuation
-Q^-1 = tan(loss angle), both against frequency. Their polycrystalline ice
-sample covers 1e-4 to 10 Hz (read off their figure; band: the range
-between their final-area and initial-area moduli; dashed: the unrelaxed
-modulus). The field values sit at the diurnal tidal frequency, 1.1e-5 Hz,
-a decade below the lab's lowest frequency. No constitutive law and no
-frequency scaling enter: each field value is the complex modulus a beam
-needs to reproduce one data set.
+Left, the floating ice on the four lines at the diurnal tidal frequency,
+1.1e-5 Hz: the receivers' heights on each line fitted with a viscoelastic
+beam, posterior median and 68% interval (flexure_joint.py). Right, on the same
+vertical scale, the polycrystalline ice of Yamauchi et al. (2024, Rev. Sci.
+Instrum. 95, 075108) against frequency, drawn as in their Fig. 11 from their
+supplementary data (data/yamauchi_2024_fig11.csv): the modulus calculated with
+the sample's final area (black) and its initial area (grey), two calculations
+from one measurement, not a range; the primary run filled, the additional run
+open; dashed, the unrelaxed modulus. Grey band: the frequencies the survey's
+repeats sample, one over the longest line's span of passes to one over the
+closest two passes of a line. (A sinusoid needs two samples a cycle, so evenly
+spaced repeats would resolve only up to half the upper edge.) The tide is a decade slower than their
+slowest oscillation, so the field has its own panels instead of a point far
+off the end of the curves.
 
-  Lines GL1 to GL4: the receivers' heights, posterior median and 68%
-      interval of the hierarchical fit (flexure_bayes.py).
-  ApRES at GA04: the complex gradient of strain with depth, solved
-      exactly for modulus and loss angle on the geometry of each of the
-      two lines the site sits on (bars: 12 h block jackknife).
-
-  Sled radar strain, all lines: the complex gradient of strain with depth
-      from the repeat-pass radar alone (tidal stack referenced at 60 m,
-      in-phase and quadrature response, no receivers' heights), the four
-      lines combined. Its modulus reads low (noise in the gradients
-      reads as curvature) and its attenuation is not resolved: an
-      elastic beam fits within 1.4 sigma.
-
-The field markers are spread slightly in frequency so they can be told
-apart; all are at the same frequency. The top axis gives the same
-frequencies as oscillation periods: the lab's slowest oscillation takes
-2.8 hours, the tide 24.8 hours, so the tide is the slower forcing. Line GL1's interval in panel b
-reaches zero and runs off the lower edge.
+(a, b) the magnitude of Young's modulus, (c, d) the attenuation Q^-1 =
+tan(loss angle). GL1's attenuation interval reaches zero and runs off the
+lower edge. The joint fit of GL2 and the ApRES, the ApRES alone and the
+profiling radar alone are in the text, not here.
 
 Writes figs/flexure_rheology.{png,pdf}. Morrow et al. (2026) style.
     ~/micromamba/envs/figure-tutorials/bin/python scripts/figures/flexure_rheology.py
@@ -41,7 +32,6 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
-from scipy.io import loadmat
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -51,82 +41,59 @@ import viscoelastic_flexure as vf  # noqa: E402
 
 FIGS = vf.FIGS
 LINES = ("GL1", "GL2", "GL3", "GL4")
-F_TIDE = 1 / (vf.PERIOD_H * 3600)
-DODGE = dict(GL1=0.62, GL2=0.80, GL3=1.25, GL4=1.60)      # frequency factors, for legibility only
-DODGE_AP = dict(GL1=0.94, GL2=1.06)
-DODGE_RADAR = 0.45
-Q_FLOOR = 0.02
+Q_FLOOR = 0.03
+LAB_INITIAL = "0.62"          # the grey of their Fig. 11
+
+
+def sampled():
+    """Frequencies [Hz] of the longest span and of the closest repeat of the passes the fits use, over the lines."""
+    D = vf.loadmat(os.path.join(FIGS, "flexure_fit_cats.mat"), squeeze_me=True, struct_as_record=False)["D"]
+    T = [np.sort(np.asarray(l.tmid, float)[np.asarray(l.pass_ok).astype(bool) & np.isfinite(l.tide)]) for l in np.atleast_1d(D.lines)]
+    span, gap = max(np.ptp(t) for t in T), min(np.diff(t).min() for t in T)
+    print("repeats: closest %.2f h, longest span %.2f d: %.2e to %.2e Hz" % (gap / 3600, span / 86400, 1 / span, 1 / gap))
+    return 1 / span, 1 / gap
 
 
 def main():
-    D = loadmat(os.path.join(FIGS, "flexure_fit_cats.mat"), squeeze_me=True, struct_as_record=False)["D"]
-    c = list(D.cases).index(vf.CASE)
-    B = np.load(os.path.join(FIGS, "flexure_bayes.npz"))     # scripts/diagnostics/flexure_bayes.py
-    ap = vf.apres_gradient("GA04", "diurnal")
+    B = np.load(os.path.join(FIGS, "flexure_joint.npz"))     # scripts/diagnostics/flexure_joint.py
     ps.apply()
-    fig, (axa, axb) = plt.subplots(2, 1, figsize=(ps.WIDTH * 0.62, 9.0), sharex=True,
-                                   gridspec_kw=dict(hspace=0.16, left=0.15, right=0.97, top=0.765, bottom=0.085))
-    axa.fill_between(vf.LAB_F, vf.LAB_E * vf.AREA_RATIO / 1e9, vf.LAB_E / 1e9, color=ps.BAND, lw=0, zorder=1)
-    axa.plot(vf.LAB_F, vf.LAB_E / 1e9, color=ps.OUT, lw=ps.LW, marker="o", ms=4.5, zorder=2, **ps.OUTLINE)
-    axb.plot(vf.LAB_F, vf.LAB_Q, color=ps.OUT, lw=ps.LW, marker="o", ms=4.5, zorder=2, **ps.OUTLINE)
-    axa.axhline(vf.E_U / 1e9, **ps.REFERENCE)
-    Eg = np.logspace(np.log10(0.2e9), np.log10(40e9), 90)
-    dgr = np.linspace(-0.3, 1.45, 71)
-    for i, line in enumerate(np.atleast_1d(D.lines)):
-        n = str(line.name).split("_")[-1]
-        f = D.fits[c, i]
-        _, Elo, E, Ehi, _ = B[n + "_E"]
-        _, qlo, q, qhi, _ = np.maximum(np.tan(B[n + "_delta"]), Q_FLOOR)
-        kw = dict(color=ps.LINE_COLOR[n], marker=ps.LINE_MARKER[n], ms=9, lw=1.3, zorder=4, clip_on=False, **ps.OUTLINE)
-        axa.errorbar([F_TIDE * DODGE[n]], [E], yerr=[[E - Elo], [Ehi - E]], **kw)
-        axb.errorbar([F_TIDE * DODGE[n]], [q], yerr=[[q - qlo], [qhi - q]], **kw)
-        print("%s receivers: |E| %.2f (%.2f to %.2f) GPa, Q^-1 %.2f (%.2f to %.2f)" % (n, E, Elo, Ehi, q, qlo, qhi))
-        xg, dg = vf.site_x(line, "GA04")
-        if dg > 100:
-            continue
-        G = np.array([[-vf.LEVER * np.interp(xg, *vf.beam(f.x0, E_, f.h_spec, dl, n=500)[::2]) for dl in dgr] for E_ in Eg])
-
-        def solve(a_, b_):
-            ia, ib = np.unravel_index(np.argmin(np.abs(G - (a_ - 1j * b_))), G.shape)
-            return Eg[ia], np.tan(dgr[ib])
-        E0, q0 = solve(ap["a"], ap["b"])
-        JK = np.array([solve(a_, b_) for a_, b_ in zip(ap["Ja"], ap["Jb"])])
-        m = ap["n"]
-        jk = lambda v: np.sqrt((m - 1) / m * np.sum((v - v.mean()) ** 2))      # noqa: E731
-        sE, sq = E0 * jk(np.log(JK[:, 0])), jk(JK[:, 1])
-        kw = dict(color=ps.LINE_COLOR[n], marker="*", ms=16, lw=1.3, zorder=5, **ps.OUTLINE)
-        axa.errorbar([F_TIDE * DODGE_AP[n]], [E0 / 1e9], yerr=[sE / 1e9], **kw)
-        axb.errorbar([F_TIDE * DODGE_AP[n]], [q0], yerr=[sq], **kw)
-        print("ApRES on %s geometry: |E| %.2f +/- %.2f GPa, Q^-1 %.2f +/- %.2f" % (n, E0 / 1e9, sE / 1e9, q0, sq))
-    # the sled radar alone: all four lines' strain gradients, no receivers' heights
-    tot = vf.radar_report()
-    iE, idl = np.unravel_index(np.argmin(tot), tot.shape)
-    Ein = vf.RADAR_ES[tot.min(1) <= 1]; din = vf.RADAR_DELTAS[tot.min(0) <= 1]
-    E, q = vf.RADAR_ES[iE], np.tan(vf.RADAR_DELTAS[idl])
-    kw = dict(color=ps.FIT, marker="P", ms=11, lw=1.3, zorder=6, **ps.OUTLINE)
-    axa.errorbar([F_TIDE * DODGE_RADAR], [E / 1e9], yerr=[[(E - Ein.min()) / 1e9], [(Ein.max() - E) / 1e9]], **kw)
-    axb.errorbar([F_TIDE * DODGE_RADAR], [q], yerr=[[q - np.tan(din.min())], [np.tan(din.max()) - q]], **kw)
+    fig, ((ana, axa), (anb, axb)) = plt.subplots(2, 2, figsize=(ps.WIDTH * 0.8, 8.0), sharex="col", sharey="row",
+                                                 gridspec_kw=dict(width_ratios=[1, 2.1], wspace=0.07, hspace=0.18, left=0.1, right=0.985, top=0.855, bottom=0.1))
+    for x, n in enumerate(LINES):
+        E, q = B[n + "_E"][1:4], np.maximum(B[n + "_Q"][1:4], Q_FLOOR / 10)
+        print("%s: |E| %.2f (%.2f to %.2f) GPa, Q^-1 %.2f (%.2f to %.2f)" % (n, E[1], E[0], E[2], q[1], q[0], q[2]))
+        for ax, v in ((ana, E), (anb, q)):
+            ax.errorbar([x], [v[1]], yerr=[[v[1] - v[0]], [v[2] - v[1]]], color=ps.LINE_COLOR[n], marker=ps.LINE_MARKER[n], ms=11, lw=2, zorder=4, **ps.OUTLINE)
+    for run, face in (("primary", None), ("additional", "white")):
+        f, Ei, Ef, q = vf.lab(run)
+        for ax, v, c in ((axa, Ei / 1e9, LAB_INITIAL), (axa, Ef / 1e9, ps.BLACK), (axb, q, ps.BLACK)):
+            if np.isfinite(v).any():
+                ax.plot(f, v, color=c, lw=ps.LW, marker="o", ms=6.5, mfc=face or c, mec=c, mew=1.4, zorder=3 if face else 2)
+    band = sampled()
+    for ax in (axa, axb):
+        ax.axvspan(*band, color=ps.GREY, alpha=0.25, lw=0, zorder=0)
+    for ax in (ana, axa):
+        ax.axhline(vf.E_U / 1e9, **ps.REFERENCE)
     axa.set_xscale("log"); axb.set_yscale("log")
-    axa.set_xlim(3e-6, 20); axa.set_ylim(0, 10.5); axb.set_ylim(Q_FLOOR, 8)
-    axa.set_ylabel("Modulus magnitude [GPa]")
-    axb.set_ylabel(r"Attenuation $Q^{-1}$")
-    axb.set_xlabel("Frequency [Hz]")
+    axa.set_xlim(2e-6, 20); axa.set_ylim(0, 10.5); axb.set_ylim(Q_FLOOR, 2)
+    ana.set_xlim(-0.6, len(LINES) - 0.4)
+    anb.set_xticks(range(len(LINES))); anb.set_xticklabels(LINES)
+    anb.set_yticks([0.1, 1]); anb.set_yticklabels(["0.1", "1"])
     axb.set_xticks(10.0 ** np.arange(-5, 2))
-    sec = axa.secondary_xaxis("top")                  # the same axis as an oscillation period
-    per = (("1 day", 86400.0), ("1 hour", 3600.0), ("1 minute", 60.0), ("1 second", 1.0))
-    sec.set_xticks([1 / p for _, p in per]); sec.set_xticklabels([l for l, _ in per])
-    sec.minorticks_off()
-    sec.set_xlabel("Oscillation period", fontsize=15)
-    for ax, l in zip((axa, axb), "ab"):
+    ana.set_ylabel("Modulus magnitude [GPa]")
+    anb.set_ylabel(r"Attenuation $Q^{-1}$")
+    anb.set_xlabel("Floating ice, daily tide")
+    axb.set_xlabel("Loading frequency [Hz]")
+    for ax, l in zip((ana, axa, anb, axb), "abcd"):
         ps.grid(ax)
         ps.letter_above(ax, l)
-    h = [Line2D([], [], color=ps.LINE_COLOR[n], marker=ps.LINE_MARKER[n], ls="none", ms=8, label="Receivers, line " + n, **ps.OUTLINE) for n in LINES]
-    h += [Line2D([], [], color=ps.FIT, marker="P", ms=10, ls="none", label="Sled radar strain, all lines", **ps.OUTLINE)]
-    h += [Line2D([], [], color=ps.OUT, marker="*", ms=14, ls="none", label="ApRES at GA04", **ps.OUTLINE),
-          Line2D([], [], color=ps.OUT, marker="o", ms=4.5, lw=ps.LW, label="Laboratory ice", **ps.OUTLINE),
-          Patch(facecolor=ps.BAND, edgecolor="none", label="Laboratory modulus range"),
-          Line2D([], [], label="Unrelaxed modulus", **ps.REFERENCE)]
-    ps.key(fig, h, ncol=2, columnspacing=1.4, handlelength=1.8, handletextpad=0.5)
+    fig.align_ylabels((ana, anb))
+    h = [Line2D([], [], color=ps.BLACK, marker="o", ms=6.5, lw=ps.LW, label="Laboratory, final area"),
+         Line2D([], [], color=LAB_INITIAL, marker="o", ms=6.5, lw=ps.LW, label="Laboratory, initial area"),
+         Line2D([], [], color=ps.BLACK, marker="o", ms=6.5, mfc="white", mew=1.4, lw=ps.LW, label="Laboratory, additional run"),
+         Line2D([], [], label="Solid elastic ice", **ps.REFERENCE),
+         Patch(facecolor=ps.GREY, alpha=0.25, label="Sampled by our repeats")]
+    ps.key(fig, h, ncol=3, fontsize=13, columnspacing=1.2, handlelength=1.9, handletextpad=0.5)
     print(ps.save_checked(fig, os.path.join(FIGS, "flexure_rheology")))
 
 

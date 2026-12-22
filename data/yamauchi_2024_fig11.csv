@@ -1,0 +1,24 @@
+# Yamauchi, McCarthy, Leeman & Holtzman (2024), A cryogenic forced oscillation apparatus to measure anelasticity of ice,
+# Rev. Sci. Instrum. 95, 075108, doi:10.1063/5.0185885: the values of their Figure 11, from the supplementary spreadsheet.
+# Polycrystalline ice. The modulus is calculated twice from one measurement, with the sample area before (initial) and
+# after (final) sublimation; attenuation does not depend on the area. The additional run has the final-area modulus only.
+run,frequency_Hz,E_initial_area_GPa,E_final_area_GPa,attenuation
+primary,0.0001,1.55093,2.12886,0.57486
+primary,0.000215,2.31092,3.17207,0.438628
+primary,0.000463,2.82357,3.87575,0.354223
+primary,0.001,3.12901,4.295,0.25398
+primary,0.00215,3.54296,4.86321,0.221244
+primary,0.00463,3.78568,5.19638,0.198902
+primary,0.01,4.07974,5.60002,0.155401
+primary,0.0215,4.36798,5.99567,0.140284
+primary,0.0463,4.70708,6.46114,0.103436
+primary,0.1,4.85675,6.66658,0.0934895
+primary,0.215,5.07824,6.9706,0.0784588
+primary,0.463,5.13705,7.05133,0.0794409
+primary,1,5.42448,7.44586,0.0813976
+primary,2.15,5.54553,7.61203,0.0776793
+primary,4.63,5.75232,7.89588,0.0621052
+primary,10,6.01372,8.25468,0.0725792
+additional,0.0001,,2.0782,0.622406
+additional,0.000215,,2.5707,0.456887
+additional,0.000463,,3.32083,0.380327
