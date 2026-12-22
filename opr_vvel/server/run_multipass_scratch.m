@@ -52,6 +52,12 @@
 %                       interferogram, which folds in coherence), phase
 %                       from the toolbox's mean interferometric phase
 %     stage='product'   comp_mode 3, the product the vvel chain reads
+%   The camp-to-McMurdo transect sections (product='EW_MCM_S1'..'S4', see
+%   transect_lines.m) run through the same three stages, zmotion_off only,
+%   from the combine_passes inputs run_combine_passes_scratch.m builds in
+%   scratch vvel/2023_Antarctica_Ground/CSARP_multipass_nozc; the coreg
+%   window is located on the input's own main pass. run_transect_nozc.sh
+%   does all of it.
 %   e.g.
 %     matlab -batch "product='EAGER_2022_GL3'; zmotion_off=true; stage='coreg'; run('...')"
 %   run_multipass_nozc.sh runs all three for every product.
@@ -84,10 +90,27 @@ assert(ismember(stage, {'coreg','equalize','product'}), 'Unknown stage: %s', sta
 assert(zmotion_off || strcmp(stage, 'product'), ...
   'Calibration stages exist only for the zmotion_off build; the standard build uses the frozen vectors.');
 
+% TRANSECT SECTIONS (EW_MCM_S1..S4, transect_lines.m): the camp-to-McMurdo
+% route on four trips, Feb and Dec 2024. Their combine_passes inputs are
+% built in scratch by run_combine_passes_scratch.m (there is no archived
+% input to symlink), and they exist ONLY as the surface-coupled build -
+% the compensated build would shift each pass by ref_z, which across ~320
+% days folds the shelf's own elevation change into the alignment.
+is_transect = strncmp(product, 'EW_MCM_', 7);
+if is_transect
+  addpath(fileparts(mfilename('fullpath')));
+  TL = transect_lines(product);
+  assert(zmotion_off, '%s is built only without z-motion compensation (zmotion_off=true)', product);
+end
+
 scratch_dir = '/kucresis/scratch/hoffmana_sta/vvel/2022_Antarctica_Ground/CSARP_multipass';
 archive_dir = '/cresis/dataproducts/opr_data/accum/2022_Antarctica_Ground/CSARP_multipass';
 if zmotion_off
   scratch_dir = '/kucresis/scratch/hoffmana_sta/vvel/2022_Antarctica_Ground/CSARP_multipass_nozc';
+end
+if is_transect
+  scratch_dir = '/kucresis/scratch/hoffmana_sta/vvel/2023_Antarctica_Ground/CSARP_multipass_nozc';
+  archive_dir = '';
 end
 
 if ~exist(scratch_dir,'dir')
@@ -104,8 +127,14 @@ end
 % Input: symlink the archived combine_passes output into scratch so the
 % processor reads the same input but writes everything here.
 in_fn = fullfile(scratch_dir, [product_out '.mat']);
+if is_transect && ~exist(fullfile(scratch_dir, [product '.mat']), 'file')
+  error('No combine_passes input %s: run run_combine_passes_scratch.m (section=''%s'') first', ...
+    fullfile(scratch_dir, [product '.mat']), product);
+end
 if ~exist(in_fn,'file')
-  src_fn = fullfile(archive_dir, [product '.mat']);
+  % transect inputs are built in scratch under the section's own name
+  if is_transect, src_fn = fullfile(scratch_dir, [product '.mat']);
+  else,           src_fn = fullfile(archive_dir, [product '.mat']); end
   if ~exist(src_fn,'file')
     error('No combine_passes product: %s', src_fn);
   end
@@ -191,7 +220,18 @@ switch product
     param.multipass.equalization = 10.^([-2.8 4.1 3.5 8.5 3.8 -4.5 -6.6 6.5 10.0 2.1 -11.1 2.9 -7.3 -9.1]/20) ...
       .* exp(1i*([65.7 52.2 111.8 -20.5 -25.0 -126.3 -34.5 162.0 0.0 -164.0 44.9 -115.2 -49.5 -132.5]/180*pi));
   otherwise
-    error('Unknown product: %s', product);
+    if ~is_transect
+      error('Unknown product: %s', product);
+    end
+    % Transect section: main pass from the registry, every trip enabled.
+    % The calibration vectors are placeholders - the coreg and equalize
+    % stages estimate them (is_transect requires zmotion_off).
+    Np_ = numel(TL.passes);
+    param.multipass.baseline_master_idx = TL.master_pass_idx;
+    param.multipass.master_idx = TL.master_pass_idx;
+    param.multipass.pass_en_mask = true(1, Np_);
+    param.multipass.coregistration_time_shift = zeros(1, Np_);
+    param.multipass.equalization = ones(1, Np_);
 end
 
 if ~isempty(master_override)
@@ -213,13 +253,54 @@ if zmotion_off
       % coherent ice column (the column ends at ~3.5 us, the base of the
       % floating shelf; 3.0 us stays inside it). Located on the archived
       % product's main pass, whose time axis the coregistered data share.
-      A = load(fullfile(archive_dir, [product '_multipass03.mat']), 'pass');
+      % (A transect section has no archived product: its main pass's own
+      % time axis in the combine_passes input is the same axis multipass
+      % coregisters onto.)
+      if is_transect
+        A = load(in_fn, 'pass');
+      else
+        A = load(fullfile(archive_dir, [product '_multipass03.mat']), 'pass');
+      end
       mp_ = A.pass(param.multipass.baseline_master_idx);
       dt_ = mp_.time(2) - mp_.time(1);
       sb_ = round(interp1(mp_.time, 1:numel(mp_.time), median(mp_.surface, 'omitnan')));
       param.multipass.rbins = max(1, sb_-20) : min(numel(mp_.time), sb_ + round(3.0e-6/dt_));
+      % SEED SHIFT. Within one season every pass shares the system timing
+      % and the shifts are fractions of a bin, so the search starts at
+      % zero. ACROSS seasons it does not: on the transect the whole Dec
+      % 2024 record - feedthrough, surface, layers and shelf base alike -
+      % arrives ~149 ns (~45 bins) earlier than Feb 2024 (a Tadc
+      % calibration difference between the two seasons' configurations),
+      % far outside any coherent search. Worse, both seasons carry a return
+      % fixed at exactly t = 0 on their own axes, so a narrow search
+      % started at zero locks onto THAT and reports ~0 (it did, on the
+      % first S2 build: -0.15 bins for a 45-bin offset). The seed is
+      % therefore the layer-envelope delay (vdef.rangeOffset, +/-150 bins)
+      % of each pass's section-mean power profile against the main pass,
+      % on the main pass's time axis, from 0.7 us below zero (clear of the
+      % fixed returns) to 3.0 us; the coherent search then refines it by
+      % +/-3 bins. multipass shifts are positive TOWARD the radar, so a
+      % pass whose layers are LATE by d bins gets seed +d.
+      seed_ = zeros(1, Np);
+      if is_transect
+        root_ = fileparts(fileparts(fileparts(mfilename('fullpath'))));
+        addpath(root_);
+        tm_ = mp_.time(:);
+        prof_ = @(P) sqrt(interp1(P.time(:), mean(abs(double(P.data)).^2, 2), tm_, 'linear', NaN));
+        am_ = prof_(mp_);
+        seed_rows_ = find(tm_ >= 0.7e-6 & tm_ <= 3.0e-6);
+        for k_ = 1:Np
+          if k_ == param.multipass.baseline_master_idx, continue; end
+          seed_(k_) = vdef.rangeOffset(prof_(A.pass(k_)), am_, seed_rows_, 1, 150);
+        end
+        if any(~isfinite(seed_))
+          error('Seed shift failed (NaN = no layer-envelope peak inside +/-150 bins) for pass(es) %s', ...
+            mat2str(find(~isfinite(seed_))));
+        end
+        fprintf('coregistration seed shift (bins, layer envelope): %s\n', mat2str(seed_, 4));
+      end
       clear A mp_
-      param.multipass.coregistration_time_shift = zeros(1, Np);
+      param.multipass.coregistration_time_shift = seed_;
       param.multipass.equalization = ones(1, Np);
       param.multipass.coregistration_estimation_enable = true;
       % wider than the -2:0.05:2 the compensated build needed: with no
@@ -251,7 +332,13 @@ multipass.multipass
 if zmotion_off && strcmp(stage, 'coreg')
   rng_ = param.multipass.coregistration_estimation_range;
   en_ = find(param.multipass.pass_en_mask);
-  shift = zeros(1, Np); shift(en_) = coregistration_time_shift_est;
+  % multipass estimates on data ALREADY shifted by the seed, so the
+  % total is seed + estimate (its own "Recommended" printout adds them too)
+  % (seed_ is this driver's own copy - multipass is a script and may
+  % rewrite param in place)
+  shift = seed_;
+  shift(en_) = shift(en_) + coregistration_time_shift_est;
+  CAL.coreg_seed = seed_;
   at_edge = en_(abs(coregistration_time_shift_est) >= max(abs(rng_)) - 1e-9);
   if ~isempty(at_edge)
     error('Shift estimate at the search edge for pass(es) %s; widen coregistration_estimation_range', ...

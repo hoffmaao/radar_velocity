@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Radar against ApRES at GA04, resolved in depth - and what actually differs.
 
-SUPERSEDES THE SCALAR COMPARISON in convergence.py, which set the ApRES
+SUPERSEDES THE SCALAR COMPARISON of the retired convergence.py, which set the ApRES
 number against the radar number at the site and reported a ~4 sigma
 tension. That framing could not have been right: the two were never the
 same quantity. The radar admittance is a 0-100 m column mean; the ApRES
@@ -48,11 +48,13 @@ hence a constant strain offset, and tide-proportional, hence in the
 admittance.
 
 DATA. The radar profile is committed at
-data/EAGER_2022_GA04_radar_depth_profile.csv (built on the server by
-pooling the four legs within 300 m of GA04, network inversion and the
-reference-invariant fit at each depth). The ApRES side is computed here
-from the pair archive, which is local-only, the same arrangement
-convergence.py uses.
+data/EAGER_2022_GA04_radar_depth_profile.csv, written by
+scripts/diagnostics/apres_site_profile.m from the coherent tidal stack of
+the surface-coupled rebuild: every block within 300 m of GA04, pooled per
+line and then across lines with the stack's pass-jackknife errors, every
+10 m relative to the stack's ~5 m phase reference (a constant in depth,
+so it moves the displacement and not the strain). The ApRES side is computed here
+from the pair archive, which is local-only.
 
 Run from the repo root:
     python3 scripts/figures/apres_radar_depth.py
@@ -64,9 +66,10 @@ import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import grl_style
+import paperstyle as ps  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
@@ -81,8 +84,6 @@ ZLO, ZHI, ZSTEP = 30.0, 220.0, 2.0
 FIT_LO, FIT_HI = 45.0, 210.0  # where both instruments have real coverage
 ORDER = 2                     # bending: strain linear in depth
 Z_REF = 130.0                 # where the depth-uniform level is quoted
-
-RAD, APR, INK, SOFT = "#2A78D6", "#EB6834", "#000000", "#6E6E6E"
 
 
 # --------------------------------------------------------------------------
@@ -112,8 +113,14 @@ def dnum(dt):
     return 719529.0 + (dt - ep).total_seconds() / 86400.0
 
 
-def apres_profile():
-    """ApRES admittance at each depth, by the rate method. No chaining."""
+def apres_profile(with_rate=False):
+    """ApRES admittance at each depth, by the rate method. No chaining.
+
+    Returns (z, A, S, npair): true depth [m], the tidal admittance and its
+    error [mm per m of tide]. with_rate=True appends (C, CS), the secular
+    rate - the regression's intercept, dh/dt at zero tide rate - and its
+    error [mm/day], the ApRES counterpart of the stack's v_t.
+    """
     if not os.path.exists(TIDE_CSV):
         sys.exit(f"missing {TIDE_CSV}")
     t, h = [], []
@@ -157,6 +164,7 @@ def apres_profile():
         TR.append(tr)
     DH, TR = np.array(DH), np.array(TR)
     A = np.full(Z.size, np.nan); S = np.full(Z.size, np.nan)
+    C = np.full(Z.size, np.nan); CS = np.full(Z.size, np.nan)
     for k in range(Z.size):
         y = DH[:, k]
         m = np.isfinite(y)
@@ -168,9 +176,13 @@ def apres_profile():
             continue
         a = (x * yy).sum() / sxx
         res = yy - a * x
+        s2 = (res ** 2).sum() / (m.sum() - 2)
         A[k] = a
-        S[k] = math.sqrt((res ** 2).sum() / (m.sum() - 2) / sxx)
-    return firn_to_true()(Z), 1e3 * A, 1e3 * S, DH.shape[0]
+        S[k] = math.sqrt(s2 / sxx)
+        C[k] = y[m].mean() - a * TR[m].mean()
+        CS[k] = math.sqrt(s2 * (1.0 / m.sum() + TR[m].mean() ** 2 / sxx))
+    out = (firn_to_true()(Z), 1e3 * A, 1e3 * S, DH.shape[0])
+    return out + (1e3 * C, 1e3 * CS) if with_rate else out
 
 
 def radar_profile():
@@ -220,7 +232,7 @@ def legendre_fit(z, y, sig, K=ORDER):
 
 
 def main():
-    grl_style.apply()
+    ps.apply()
     zr, mr, er = radar_profile()
     za, ma, ea, npair = apres_profile()
 
@@ -237,76 +249,51 @@ def main():
         i = int(np.argmin(abs(f["z"] - Z_REF)))
         dec[nm] = (g, ge, f["strain"][i], f["sd"][i])
 
-    fig, ax = plt.subplots(
-        1, 3, figsize=grl_style.figsize(grl_style.TWO_COL_MM, 0.42),
-        width_ratios=[1.0, 1.0, 0.85], constrained_layout=True)
-
-    # (a) measurement and model
-    for nm, c, z, m, e in (("radar", RAD, zr, mr, er), ("ApRES", APR, za, ma, ea)):
-        s = (z >= FIT_LO) & (z <= FIT_HI)
-        ax[0].fill_betweenx(z[s], (m - e)[s], (m + e)[s], color=c, alpha=0.15, lw=0)
-        ax[0].plot(m[s], z[s], "-", color=c, lw=0.7, alpha=0.5)
-        ax[0].plot(F[nm]["fit"], F[nm]["z"], "-", color=c, lw=1.8,
-                   label=f'{nm}  $\\chi^2$/dof {F[nm]["chi2"]:.1f}')
-    ax[0].axvline(0, color="0.85", lw=0.7)
-    ax[0].set_xlabel("Displacement per m of tide (mm)")
-    ax[0].set_ylabel("Depth below surface (m)")
-    ax[0].legend(loc="lower left", frameon=False)
-
-    # (b) strain, the quantity both instruments can be asked for
-    for nm, c in (("radar", RAD), ("ApRES", APR)):
+    # Two panels, one message. (a) is the measurement: each instrument's
+    # tidal response at every depth, with its smooth bending fit. (b) is
+    # that fit's derivative, the tidal strain: the two lines run PARALLEL
+    # (the bending agrees) but OFFSET (a depth-uniform term does not). The
+    # sigma comparison of slope and offset prints to stdout for the caption.
+    # Single column: a small canvas with the paper's type sizes, so the text
+    # is large beside the panels (printed at 8.5 cm, about 10 pt).
+    fig, ax = plt.subplots(1, 2, figsize=(5.8, 4.7), sharey=True,
+                           gridspec_kw=dict(wspace=0.14, left=0.15, right=0.98, top=0.82, bottom=0.21))
+    for nm, c, z, m, e in (("radar", ps.RADAR, zr, mr, er), ("ApRES", ps.INDEPENDENT, za, ma, ea)):
         f = F[nm]
-        ax[1].fill_betweenx(f["z"], f["strain"] - f["sd"], f["strain"] + f["sd"],
-                            color=c, alpha=0.25, lw=0)
-        ax[1].plot(f["strain"], f["z"], "-", color=c, lw=1.8, label=nm)
-    ax[1].axvline(0, color="0.85", lw=0.7)
-    ax[1].set_xlabel("Column strain (mm per 100 m per m tide)")
-    ax[1].set_ylabel("Depth below surface (m)")
-    ax[1].legend(loc="lower left", frameon=False)
-
-    for a in ax[:2]:
+        s = (z >= FIT_LO) & (z <= FIT_HI)
+        ax[0].fill_betweenx(z[s], (m - e)[s], (m + e)[s], color=c, alpha=0.2, lw=0)
+        ax[0].plot(m[s], z[s], color=c, lw=1.0, alpha=0.7)
+        ax[0].plot(f["fit"], f["z"], color=c, lw=ps.LW + 0.8)
+        ax[1].fill_betweenx(f["z"], f["strain"] - f["sd"], f["strain"] + f["sd"], color=c, alpha=0.2, lw=0)
+        ax[1].plot(f["strain"], f["z"], color=c, lw=ps.LW + 0.8)
+    ax[0].set_xlabel("Displacement\n[mm m$^{-1}$]")
+    ax[0].set_ylabel("Depth [m]")
+    ax[1].set_xlabel("Strain\n[$10^{-5}$ m$^{-1}$]")
+    for a, lab in zip(ax, "ab"):
+        a.axvline(0, **ps.REFERENCE)
         a.set_ylim(FIT_HI, FIT_LO)
-        a.grid(alpha=0.15)
-
-    # (c) what agrees and what does not
-    items = [("bending curvature\n(strain gradient)", 0, "per 100 m"),
-             (f"depth-uniform level\n(strain at {Z_REF:.0f} m)", 2, "")]
-    y = np.array([1.0, 0.0])
-    h = 0.26
-    for k, (lab, idx, _u) in enumerate(items):
-        for j, (nm, c) in enumerate((("radar", RAD), ("ApRES", APR))):
-            v, e = dec[nm][idx], dec[nm][idx + 1]
-            yy = y[k] + (h / 1.6 if j == 0 else -h / 1.6)
-            ax[2].barh(yy, v, height=h, color=c, alpha=0.85)
-            ax[2].errorbar(v, yy, xerr=e, color=INK, lw=1.0, capsize=2)
-        vr, ere, va, ea_ = dec["radar"][idx], dec["radar"][idx + 1], \
-            dec["ApRES"][idx], dec["ApRES"][idx + 1]
-        ns = abs(vr - va) / math.hypot(ere, ea_)
-        verdict = "consistent" if ns < 3 else "not consistent"
-        ax[2].text(0.5, y[k] + 0.42, f"{ns:.1f}$\\sigma$ - {verdict}",
-                   transform=ax[2].get_yaxis_transform(), ha="center",
-                   fontsize=grl_style.SMALL_PT, color=SOFT)
-    ax[2].axvline(0, color=INK, lw=0.8)
-    ax[2].set_ylim(-0.55, 1.62)
-    ax[2].set_yticks(y)
-    ax[2].set_yticklabels([i[0] for i in items], fontsize=grl_style.SMALL_PT)
-    ax[2].set_xlabel("mm per 100 m per m tide")
-    ax[2].grid(axis="x", alpha=0.15)
-    ax[2].set_axisbelow(True)
+        ps.grid(a)
+        ps.letter_above(a, lab)
+    ax[0].set_yticks([50, 100, 150, 200])
+    ax[0].set_xlim(-2.4, 7.6); ax[0].set_xticks([0, 3, 6])
+    ax[1].set_xlim(-12, 8); ax[1].set_xticks([-10, -5, 0, 5])
+    ps.key(fig, [Line2D([], [], color=ps.RADAR, lw=ps.LW + 0.8, label="Profiling radar"),
+                 Line2D([], [], color=ps.INDEPENDENT, lw=ps.LW + 0.8, label="ApRES")], fontsize=15, handlelength=1.6)
+    items = [("bending (strain gradient per 100 m)", 0),
+             (f"depth-uniform level (strain at {Z_REF:.0f} m)", 2)]
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    fig.savefig(OUT, facecolor="white")
-    print(f"wrote {OUT}")
+    print("wrote %s and %s" % ps.save_checked(fig, os.path.splitext(OUT)[0]))
     print(f"ApRES {SITE}: {npair} pairs, axis mapped {ZLO:.0f}-{ZHI:.0f} m "
           f"(reported) -> {za[0]:.0f}-{za[-1]:.0f} m (true)")
     for nm, f in F.items():
         print(f"  {nm:6s} chi2/dof {f['chi2']:.2f}, residual correlation "
               f"length {f['L']:.0f} samples")
-    for lab, idx, unit in items:
+    for lab, idx in items:
         vr, ere = dec["radar"][idx], dec["radar"][idx + 1]
         va, ea_ = dec["ApRES"][idx], dec["ApRES"][idx + 1]
         ns = abs(vr - va) / math.hypot(ere, ea_)
-        print(f"  {lab.replace(chr(10), ' '):44s} radar {vr:+6.2f}+/-{ere:4.2f}  "
+        print(f"  {lab:44s} radar {vr:+6.2f}+/-{ere:4.2f}  "
               f"ApRES {va:+6.2f}+/-{ea_:4.2f}  {ns:4.1f} sigma")
 
 

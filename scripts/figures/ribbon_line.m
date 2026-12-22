@@ -30,7 +30,7 @@ function nsig = ribbon_line(ax, x, y, v, sg, dmap, CLIM, NSIG, mid, lw)
 %   SAME index arithmetic the colour bar uses, so a ribbon and the bar cannot
 %   drift apart.
 %
-%   See also tidal_response_map, line_sections.
+%   See also tidal_response_map.
 
 ndiv = size(dmap, 1);
 nsig = 0;

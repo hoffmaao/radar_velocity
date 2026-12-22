@@ -43,6 +43,10 @@ FONT_STACK = ['Helvetica', 'Arial', 'Nimbus Sans', 'Liberation Sans',
 
 DPI = 400
 
+# Poisson's ratio in mathtext. Use it instead of \\nu: in Helvetica the
+# glyph is indistinguishable from v, so "1 - nu" reads as "1 - v".
+NU = r"\mathcal{\nu}"
+
 
 def mm2in(x):
     return x / 25.4
@@ -70,7 +74,19 @@ def apply(base_pt=BASE_PT):
     matplotlib.rcParams.update({
         'font.family': 'sans-serif',
         'font.sans-serif': FONT_STACK,
-        'mathtext.fontset': 'dejavusans',
+        # math in the text face: the default DejaVu set every symbol (x, B_z,
+        # E*, the equations) in a different typeface from the words around
+        # it. Greek and script glyphs Helvetica lacks fall back to STIX Sans.
+        'mathtext.fontset': 'custom',
+        'mathtext.rm': FONT_STACK[0],
+        'mathtext.it': FONT_STACK[0] + ':italic',
+        'mathtext.bf': FONT_STACK[0] + ':bold',
+        'mathtext.sf': FONT_STACK[0],
+        'mathtext.fallback': 'stixsans',
+        # Helvetica's nu is an italic v; NU (below) borrows the cal slot
+        # for STIX's, which cannot be misread. STIXGeneral ships with
+        # matplotlib, so this needs no system font.
+        'mathtext.cal': 'STIXGeneral:italic',
         'font.size': base_pt,
         'axes.titlesize': base_pt,
         'axes.labelsize': base_pt,
@@ -94,3 +110,28 @@ def apply(base_pt=BASE_PT):
         'savefig.bbox': 'tight',
         'savefig.pad_inches': 0.02,
     })
+
+
+# Every schematic arrow goes through these. Matplotlib's defaults blunt a
+# head (round joins) and pull both ends 2 pt short of their targets; here
+# the joins are mitred, the ends butt, nothing shrinks, and the head is
+# sized in points (HEAD = length, half-width), so a thin arrow still gets a
+# head that reads at print size.
+HEAD = (5.5, 2.4)
+
+
+def sharp(style="-|>", head=HEAD, **kw):
+    """FancyArrowPatch/annotate arrow properties with a sharp, sized head."""
+    hl, hw = head
+    if style in ("-|>", "<|-", "<|-|>", "->", "<-", "<->"):
+        style = f"{style},head_length={hl},head_width={hw}"
+    p = dict(arrowstyle=style, mutation_scale=1, joinstyle="miter",
+             capstyle="butt", shrinkA=0, shrinkB=0)
+    p.update(kw)
+    return p
+
+
+def arrow(ax, p0, p1, style="-|>", head=HEAD, **kw):
+    """A sharp arrow from p0 to p1 in data coordinates."""
+    from matplotlib.patches import FancyArrowPatch
+    return ax.add_patch(FancyArrowPatch(p0, p1, **sharp(style, head, **kw)))

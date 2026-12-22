@@ -93,15 +93,10 @@ for i = 1:min(nL, 4)
   yl = [min([y - sg; 1e3*Ri.strain_grid(:)]), max([y + sg; 1e3*Ri.strain_grid(:)])];
   ylim_all = [min(ylim_all(1), yl(1)), max(ylim_all(2), yl(2))];
   grid(ax,'on'); box(ax,'on');
-  sc = 1; if isfield(Ri,'sigma_scale_strain'), sc = Ri.sigma_scale_strain; end
-  % Two short lines rather than one long one: at GRL width the panels
-  % are 65 mm across and a single-line title runs into its neighbour.
-  title(ax, {sprintf('(%s)  %s,  E* = %.2f GPa', char('a'+i-1), shortname(L(i).name), Ri.E/1e9), ...
-             sprintf('\\chi^2_{strain} = %.2f (input \\sigma), scale %.2f', Ri.chi2_strain, sc)}, ...
-    'FontSize', 8, 'FontWeight', 'normal');
+  title(ax, sprintf('(%s)  %s', char('a'+i-1), shortname(L(i).name)), 'FontSize', 8, 'FontWeight', 'normal');
   if i >= 3, xlabel(ax, 'Seaward distance (km)'); end
   if mod(i,2) == 1
-    ylabel(ax, sprintf('dh(%.0f m) (mm per m of tide)', Ri.strain_spec.ref_depth));
+    ylabel(ax, 'Tidal response (mm/m)');
   end
 end
 pad = 0.08*diff(ylim_all);

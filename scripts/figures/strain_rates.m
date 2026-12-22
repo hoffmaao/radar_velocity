@@ -45,9 +45,10 @@ addpath(fileparts(fileparts(fileparts(mfilename('fullpath')))));   % +vdef
 addpath(fileparts(mfilename('fullpath')));            % grl_figure
 addpath(fullfile(fileparts(fileparts(mfilename('fullpath'))),'diagnostics'));  % pass_tide
 
-if ~exist('VVEL_SUFFIX','var'), VVEL_SUFFIX = '_net'; end
-vvel_dir = ['/kucresis/scratch/hoffmana_sta/vvel/2022_Antarctica_Ground/CSARP_vvel' VVEL_SUFFIX];
-mp_dir   = '/cresis/dataproducts/opr_data/accum/2022_Antarctica_Ground/CSARP_multipass';
+PD = vdef.productDirs();                              % the build every figure is drawn from
+if ~exist('VVEL_SUFFIX','var'), VVEL_SUFFIX = PD.vvel_suffix; end
+vvel_dir = fullfile(PD.root, ['CSARP_vvel' VVEL_SUFFIX]);
+mp_dir   = PD.mp_dir;
 out_dir  = vdef.figureDir();
 
 % The four lines, plus the duplicate build of GL1. EAGER_2022 is NOT a
@@ -176,19 +177,20 @@ set(0,'CurrentFigure',h); hold(ax1,'on');
 band_x(ax1, FL_TIDE_MM, DEPTHS, PAL.band);
 plot(ax1, [0 0], [0 max(DEPTHS)], '-', 'Color', [0.75 0.75 0.75], 'LineWidth', 1);
 hexp = plot(ax1, exp_tide_mm, DEPTHS, '--', 'Color', PAL.expect, 'LineWidth', 2);
-hleg = []; lbl = {}; allv = [];
+hleg = gobjects(1, numel(res)); lbl = cell(1, numel(res)); allv = cell(1, numel(res));
 for i = 1:numel(res)
   prof = nanmean_cols(res(i).tide_mm);
-  allv = [allv prof]; %#ok<AGROW>
-  hleg(end+1) = plot(ax1, prof, DEPTHS, '-', 'Color', PAL.cat(res(i).pi,:), 'LineWidth', 2); %#ok<AGROW>
+  allv{i} = prof;
+  hleg(i) = plot(ax1, prof, DEPTHS, '-', 'Color', PAL.cat(res(i).pi,:), 'LineWidth', 2);
   plot(ax1, prof, DEPTHS, PAL.cat_mk{res(i).pi}, 'MarkerSize', 7, ...
     'MarkerFaceColor', PAL.cat(res(i).pi,:), 'MarkerEdgeColor','w','LineWidth',1);
-  lbl{end+1} = res(i).name; %#ok<AGROW>
+  lbl{i} = strrep(res(i).name, 'EAGER_2022_', '');
 end
+allv = [allv{:}];
 grid(ax1,'on'); set(ax1, axstyle{:}); set(ax1,'YDir','reverse');
 ylim(ax1,[0 max(DEPTHS)]); set_sym_xlim(ax1, [allv FL_TIDE_MM]);
-xlabel(ax1,'Change per m of tide (mm)','Color',PAL.ink);
-ylabel(ax1,'Depth below surface (m)','Color',PAL.ink);
+xlabel(ax1,'Tidal response (mm/m)','Color',PAL.ink);
+ylabel(ax1,'Depth (m)','Color',PAL.ink);
 % Titles are two short lines: the panel is 78 mm wide at 8 pt, and the
 % one-line versions ran off both edges of the page.
 title(ax1, {'Tidal response', 'column change per metre of tide'}, ...
@@ -215,8 +217,8 @@ for i = 1:numel(res)
 end
 grid(ax2,'on'); set(ax2, axstyle{:}); xlim(ax2,[0 xmax]);
 xlabel(ax2,'Along track (km)','Color',PAL.ink);
-ylabel(ax2, 'Change per m of tide (mm)','Color',PAL.ink);
-title(ax2, {sprintf('Along track, top %.0f m: floor %.1f mm (shaded)', ALONG_DEPTH, FL_TIDE_MM(jz)), ...
+ylabel(ax2, 'Tidal response (mm/m)','Color',PAL.ink);
+title(ax2, {sprintf('Along track, top %.0f m%s', ALONG_DEPTH, floor_txt(FL_TIDE_MM(jz), '%.1f')), ...
   sprintf('ApRES %+.2f mm (solid), flexure %+.1f mm (dashed)', APRES_MM, exp_tide_mm(jz))}, ...
   'Color', PAL.ink, 'FontWeight','normal');
 label_band(ax2, xmax, FL_TIDE_MM(jz), PAL.ink_soft);
@@ -236,8 +238,8 @@ for i = 1:numel(res)
 end
 grid(ax3,'on'); set(ax3, axstyle{:}); xlim(ax3,[0 xmax]);
 xlabel(ax3,'Along track (km)','Color',PAL.ink);
-ylabel(ax3, 'Change over the window (mm)', 'Color',PAL.ink);
-title(ax3, {sprintf('Steady thinning over %.1f d: floor %.0f mm (shaded)', span_days, FL_SEC_MM(jz)), ...
+ylabel(ax3, 'Secular change (mm)', 'Color',PAL.ink);
+title(ax3, {sprintf('Steady thinning over %.1f d%s', span_days, floor_txt(FL_SEC_MM(jz), '%.0f')), ...
   sprintf('firn compaction %.1f mm (dashed)', abs(exp_sec_mm(jz)))}, ...
   'Color', PAL.ink, 'FontWeight','normal');
 label_band(ax3, xmax, FL_SEC_MM(jz), PAL.ink_soft);
@@ -252,6 +254,14 @@ function band_x(ax, fl, z, col)
 ok = isfinite(fl);
 if ~any(ok), return; end
 fill(ax, [fl(ok) fliplr(-fl(ok))], [z(ok) fliplr(z(ok))], col, 'EdgeColor','none');
+end
+
+function s = floor_txt(fl, fmt)
+% The method floor is the disagreement between two builds of the same leg;
+% a build without the duplicate (the surface-coupled rebuild did not remake
+% EAGER_2022) has none, and the title says nothing rather than 'NaN'.
+s = '';
+if isfinite(fl), s = sprintf([': floor ' fmt ' mm (shaded)'], fl); end
 end
 
 function label_band(ax, xmax, fl, col)

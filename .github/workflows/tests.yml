@@ -79,6 +79,11 @@ jobs:
         run: |
           octave --no-gui --eval "try, test_tidal_stack; catch err, fprintf('FAILED: %s\n', err.message); exit(1); end; exit(0);"
 
+      - name: Coarse range-bin offsets and phase refinement (interannual pairs)
+        working-directory: scripts
+        run: |
+          octave --no-gui --eval "try, test_range_offset; catch err, fprintf('FAILED: %s\n', err.message); exit(1); end; exit(0);"
+
       - name: Elastic beam flexure (forward and modulus inversion)
         working-directory: scripts
         run: |

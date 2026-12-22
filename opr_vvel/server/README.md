@@ -114,6 +114,34 @@ Pairings: `'main'` (every pass against the product's master),
 `'sequential'` (consecutive passes), `'all'` (every unordered pair - what
 `vdef.invertNetwork` consumes).
 
+## The camp-to-McMurdo transect (2024 trips)
+
+A second dataset, built from scratch rather than from archived inputs: the
+traverse route from the EastWind camp at Windless Bight to McMurdo, on four
+trips - Feb 2024 out and back (`2023_Antarctica_Ground`, a day apart) and
+Dec 2024 out and back (`2024_Antarctica_Ground2` `20241218_02`, ~2 h
+apart). Its target is the ~320-day Feb x Dec pairs (firn densification,
+viscous strain); the same-season pairs are the null test. There is no 2022
+transect - the 2022 survey stays within 5 km of the camp.
+
+    nohup bash <code>/opr_vvel/server/run_transect_nozc.sh [EW_MCM_S1 ...] \
+      > <scratch>/transect_nozc.log 2>&1 &
+
+builds each section's `combine_passes` input (`run_combine_passes_scratch.m`)
+and then the three surface-coupled multipass stages, into
+`<scratch>/2023_Antarctica_Ground/CSARP_multipass_nozc`. The transect is
+cut into four sections `EW_MCM_S1..S4` (S1 at the camp) at the points where
+one Feb segment ends and the next begins (`transect_lines.m`), because
+`combine_passes` keeps only a pass that reaches BOTH endpoints: over the
+whole route the split Feb trips fail that, which is why the Oct 2025
+`flowline_EAGER1/2` products hold three of their seven listed trips and no
+Feb return. The combine driver errors unless every input yields exactly one
+pass, in order, so pass k is trip k.
+
+First QC on a built section:
+
+    matlab -batch "addpath('<code>/scripts/diagnostics'); transect_pair_quality"
+
 ## Long jobs and connectivity
 
 `reproduce_all.sh` is already detached-safe when launched under

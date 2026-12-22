@@ -82,14 +82,17 @@ addpath(fullfile(fileparts(fileparts(mfilename('fullpath'))),'diagnostics'));  %
 % The guard is a WHITELIST of known-good builds, not a blacklist of known
 % bad ones: a typo or a future superseded generation must refuse loudly
 % here rather than fail late with a confusing 'no products' warning.
-if ~exist('VVEL_SUFFIX','var'), VVEL_SUFFIX = '_v3'; end
-KNOWN_GOOD = {'_v3'};
+PD = vdef.productDirs();                              % the build every figure is drawn from
+if ~exist('VVEL_SUFFIX','var'), VVEL_SUFFIX = PD.vvel_suffix; end
+% _net_nozc: the all-pairs network on the surface-coupled rebuild, which
+% removed the tide-proportional shift the compensated builds carried
+KNOWN_GOOD = {'_v3', '_net_nozc'};
 if ~any(strcmp(VVEL_SUFFIX, KNOWN_GOOD))
   if ~exist('ALLOW_SUPERSEDED','var') || ~ALLOW_SUPERSEDED
     error('tidal_deformation:superseded', ...
       ['VVEL_SUFFIX ''%s'' is not a known-good build (known good: %s). ' ...
        'Superseded generations reproduce the RETRACTED flexure hinge. ' ...
-       'Use ''_v3'' (the current build), add a new build to KNOWN_GOOD ' ...
+       'Use ''_net_nozc'' (the current build), add a new build to KNOWN_GOOD ' ...
        'once it is validated, or set ALLOW_SUPERSEDED=true if you are ' ...
        'deliberately reproducing the artefact for the record.'], ...
       VVEL_SUFFIX, strjoin(KNOWN_GOOD, ', '));
@@ -98,9 +101,9 @@ if ~any(strcmp(VVEL_SUFFIX, KNOWN_GOOD))
            'known-good whitelist. Output may show the RETRACTED hinge and ' ...
            'must not be used as a current result. ***\n'], VVEL_SUFFIX);
 end
-vvel_dir = ['/kucresis/scratch/hoffmana_sta/vvel/2022_Antarctica_Ground/CSARP_vvel' VVEL_SUFFIX];
+vvel_dir = fullfile(PD.root, ['CSARP_vvel' VVEL_SUFFIX]);
 fprintf('reading %s\n', vvel_dir);
-mp_dir   = '/cresis/dataproducts/opr_data/accum/2022_Antarctica_Ground/CSARP_multipass';
+mp_dir   = PD.mp_dir;
 out_dir  = vdef.figureDir();
 % gis_dir is unused now that this script emits no map: the REMA hillshade
 % and grounding-line helpers went with the cross-line summary figure.
@@ -160,7 +163,7 @@ for i = 1:numel(res)
     end
     fprintf('\n');
   end
-  res(i).suffix = VVEL_SUFFIX; R.suffix = VVEL_SUFFIX;
+  res(i).suffix = VVEL_SUFFIX; R.suffix = VVEL_SUFFIX;   %#ok<SAGROW> res is filled above; this sets a field
   plot_line_figure(R, REF_DEPTHS, MAIN_DEPTH, MIN_OBS, PAL, out_dir);
 end
 
@@ -177,7 +180,7 @@ for i = 1:numel(res)
   fprintf('%-18s %10s %9s %9s %9s %8.2f %8.2f\n', R.pass_name, ...
     numstr(xc/1e3,'%.2f'), numstr(latc,'%.4f'), numstr(lonc,'%.4f'), ...
     numstr(contrast,'%.2f'), mean(near,'omitnan'), mean(far,'omitnan'));
-  res(i).xc = xc; res(i).latc = latc; res(i).lonc = lonc;
+  res(i).xc = xc; res(i).latc = latc; res(i).lonc = lonc;   %#ok<SAGROW> fields of existing elements
 end
 
 % The cross-line summary FIGURE is deliberately not emitted. It plotted the
@@ -243,8 +246,8 @@ for i = 1:np
     if ~any(ok), continue; end
     for j = 1:nd
       if max(d(ok)) < REF_DEPTHS(j), continue; end
-      strain(b,i,j) = interp1(d(ok), o.dh_blk(ok,b), REF_DEPTHS(j), 'linear', NaN) ...
-        / REF_DEPTHS(j);
+      v = interp1(d(ok), o.dh_blk(ok,b), REF_DEPTHS(j), 'linear', NaN) / REF_DEPTHS(j);
+      strain(b,i,j) = v;   %#ok<AGROW> preallocated when the first pass sets Nblk
     end
   end
 end
@@ -294,7 +297,7 @@ for j = 1:nd
   end
 end
 
-R = struct('pass_name',pass_name,'main_pass',main_pass,'main_seg',{pass_seg{main_pass}}, ...
+R = struct('pass_name',pass_name,'main_pass',main_pass,'main_seg',pass_seg(main_pass), ...
   'np_all',np_all,'np_used',numel(t_sec),'Nblk',Nblk,'along',along,'lat',lat,'lon',lon, ...
   'tide',tide,'t_days',t_days,'t_sec',t_sec,'strain',strain,'r',r, ...
   'adm',adm,'adm_std',adm_std,'rp',rp,'trend',trend, ...
@@ -371,11 +374,11 @@ for b = 1:R.Nblk
 end
 grid(ax2,'on'); set(ax2, axstyle{:});
 ylabel(ax2, sprintf('Strain 0-%.0f m (\\mu\\epsilon)', REF_DEPTHS(MAIN_DEPTH)),'Color',ink);
-xlabel(ax2, sprintf('Days from %s UTC', ...
-  datestr(epoch_to_datenum(min(R.t_sec)),'yyyy-mm-dd HH:MM')), 'Color', ink);
+t0_str = datestr(epoch_to_datenum(min(R.t_sec)),'yyyy-mm-dd HH:MM');   %#ok<DATST> datetime is not in Octave
+xlabel(ax2, sprintf('Days from %s UTC', t0_str), 'Color', ink);
 title(ax2,{'Vertical strain of the column','relative to the main pass'},'Color',ink,'FontWeight','normal');
 cb = colorbar(ax2,'Position',[0.855 0.565 0.020 0.140]);
-colormap(ax2, cmap); caxis(ax2, [R.along(1) R.along(end)]/1e3);
+colormap(ax2, cmap); caxis(ax2, [R.along(1) R.along(end)]/1e3);   %#ok<CAXIS> clim() is not in Octave 8
 set(get(cb,'ylabel'),'string','Along track (km)','Color',ink);
 set(cb,'XColor',ink,'YColor',ink);
 

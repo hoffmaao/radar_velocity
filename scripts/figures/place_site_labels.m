@@ -1,4 +1,4 @@
-function place_site_labels(ax, AP, ink)
+function place_site_labels(ax, AP, ink, fs)
 %PLACE_SITE_LABELS Site names beside their markers, pushed clear of each other.
 %   GA04 and GA05 are ~0.1 km apart, so labels anchored at the marker
 %   overlap and neither reads. Sites are taken in y order and each label is
@@ -7,6 +7,7 @@ function place_site_labels(ax, AP, ink)
 %   own marker. Call AFTER the limits are final - the separation and the
 %   offset are both fractions of the axis extent.
 if isempty(AP), return; end
+if nargin < 4 || isempty(fs), fs = 8; end               % label size [pt]
 xl = xlim(ax); yl = ylim(ax);
 sep = 0.030*diff(yl);          % minimum label separation, data units
 dx  = 0.045*diff(xl);          % label offset to the right of the marker
@@ -22,7 +23,7 @@ for q = 1:numel(AP)
     plot(ax, [xq + 0.25*dx, xq + 0.85*dx], [yq, ylab(q)], '-', ...
       'Color', ink, 'LineWidth', 0.5);
   end
-  text(ax, xq + dx, ylab(q), AP(q).name, 'FontSize', 8, 'Color', ink, ...
+  text(ax, xq + dx, ylab(q), AP(q).name, 'FontSize', fs, 'Color', ink, ...
     'VerticalAlignment','middle', 'HorizontalAlignment','left');
 end
 end

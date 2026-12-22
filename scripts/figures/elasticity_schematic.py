@@ -39,7 +39,11 @@ import matplotlib
 matplotlib.use("Agg")
 import grl_style
 import matplotlib.pyplot as plt
-from matplotlib.patches import FancyArrowPatch, Polygon
+from matplotlib.patches import Polygon
+
+sharp, arrow = grl_style.sharp, grl_style.arrow
+# Poisson's ratio is written \mathcal{\nu} (= grl_style.NU) throughout: the
+# Helvetica nu is indistinguishable from v
 
 BLUE = "#2a78d6"; ORANGE = "#eb6834"; AQUA = "#1baf7a"
 YELLOW = "#eda100"; MAGENTA = "#e87ba4"
@@ -92,9 +96,9 @@ def panel_a(ax):
     ax.add_patch(Polygon([(-1.6, -3.05), (-0.35, -3.05), (-0.35, -1.5),
                           (-1.6, -1.15)], closed=True, fc=BED, ec="none"))
     ax.text(-1.15, -2.45, "bed", fontsize=8, color=INK_SOFT)
-    # ocean label sits low and left of the load annotation, which occupies
-    # the middle of the water column
-    ax.text(4.35, -2.9, "ocean", fontsize=8, color=INK_SOFT)
+    # ocean label at the landward foot of the water, clear of the load
+    # annotation, which runs from mid-panel to the right edge
+    ax.text(-0.2, -2.95, "ocean", fontsize=8, color=INK_SOFT, va="bottom")
 
     # the ice: top and bottom surfaces both carry the deflection
     top = surf_mean + amp * w
@@ -102,51 +106,52 @@ def panel_a(ax):
     ax.fill_between(x, bot, top, color=ICE, ec=INK_SOFT, lw=0.9)
     # an internal layer, the thing the radar actually tracks
     ax.plot(x, top - 0.62, "-", color=LAYER, lw=1.1)
-    # label the layer over the ice, left of the h(x) arrow, so it neither
-    # runs off the panel nor sits on the thickness annotation
-    ax.text(0.95, top[np.argmin(abs(x - 0.95))] - 0.52, "internal layer",
-            fontsize=8, color=LAYER, va="bottom")
+    # label UNDER the layer at its landward end: the layer rises seaward,
+    # so a label above it was crossed by the line it names
+    ax.text(0.95, top[np.argmin(abs(x - 0.95))] - 0.74, "internal layer",
+            fontsize=8, color=LAYER, va="top")
 
     # thickness annotation
-    ax.annotate("", xy=(3.5, top[np.argmin(abs(x - 3.5))]),
-                xytext=(3.5, bot[np.argmin(abs(x - 3.5))]),
-                arrowprops=dict(arrowstyle="<->", color=INK, lw=1.0))
+    arrow(ax, (3.5, bot[np.argmin(abs(x - 3.5))]),
+          (3.5, top[np.argmin(abs(x - 3.5))]), "<|-|>", color=INK, lw=1.0)
     ax.text(3.58, -0.75, r"$h(x)$", fontsize=9, color=INK)
 
     # the clamp
     ax.plot([0, 0], [-1.75, 0.30], "-", color=INK, lw=2.2)
     ax.text(0.06, 0.40, "clamp: $w=0,\\ dw/dx=0$", fontsize=8, color=INK)
     ax.text(-1.5, 0.40, "grounded", fontsize=8, color=INK_SOFT)
-    ax.text(3.05, 0.62, "free-floating:  $w = A_0$", fontsize=8, color=INK)
+    ax.text(3.05, 0.72, "free-floating:  $w = A_0$", fontsize=8, color=INK)
 
     # tidal loading arrows on the underside
     for xa in np.arange(0.45, 4.8, 0.62):
         ib = np.argmin(abs(x - xa))
-        ax.add_patch(FancyArrowPatch((xa, bot[ib] - 0.62), (xa, bot[ib] - 0.10),
-                                     arrowstyle="-|>", mutation_scale=9,
-                                     color=BLUE, lw=1.2))
+        arrow(ax, (xa, bot[ib] - 0.62), (xa, bot[ib]), head=(4.5, 2.0),
+              color=BLUE, lw=1.2)
     ax.text(1.5, -2.62, r"hydrostatic load  $\rho_w g\,[A_0 - w(x)]$",
             fontsize=8, color=BLUE)
 
-    # the deflection itself
-    ax.annotate("", xy=(2.15, top[np.argmin(abs(x - 2.15))]),
-                xytext=(2.15, surf_mean),
-                arrowprops=dict(arrowstyle="<->", color=ORANGE, lw=1.3))
-    ax.text(2.22, 0.16, r"$w(x)$", fontsize=9, color=ORANGE)
+    # the deflection itself, drawn where it is near full size: at 2 km it
+    # was a few points tall and its two heads collapsed onto each other
+    xw = 4.55
+    arrow(ax, (xw, surf_mean), (xw, top[np.argmin(abs(x - xw))]), "-|>",
+          head=(4.5, 2.0), color=ORANGE, lw=1.3)
+    ax.text(xw - 0.14, 0.14, r"$w(x)$", fontsize=9, color=ORANGE, ha="right",
+            va="center")
     ax.plot(x, np.full_like(x, surf_mean), ":", color=INK_SOFT, lw=0.8)
 
     # flexural length
-    ax.annotate("", xy=(0, -1.95), xytext=(lam / 1e3, -1.95),
-                arrowprops=dict(arrowstyle="<->", color=INK_SOFT, lw=1.0))
-    ax.text(lam / 2e3, -2.2, r"$\ell$", fontsize=8, color=INK_SOFT, ha="center")
+    arrow(ax, (0, -2.28), (lam / 1e3, -2.28), "<|-|>", head=(4.0, 1.8),
+          color=INK_SOFT, lw=1.0)
+    ax.text(lam / 2e3, -2.36, r"$\ell$", fontsize=8, color=INK_SOFT, ha="center",
+            va="top")
 
-    ax.set_xlim(-1.6, 5.0); ax.set_ylim(-3.05, 0.95)
+    ax.set_xlim(-1.6, 5.0); ax.set_ylim(-3.05, 1.0)
     ax.axis("off")
 
 
 def panel_b(ax):
     """The derivation: four lines from the loaded beam to the modulus."""
-    y = 4.35
+    y = 4.5
     dy = 1.02
     ax.text(0.0, y, r"$\dfrac{d^{2}}{dx^{2}}\!\left[D(x)\,"
                     r"\dfrac{d^{2}w}{dx^{2}}\right] = \rho_w g\,[A_0 - w(x)]$",
@@ -154,18 +159,16 @@ def panel_b(ax):
     ax.text(6.9, y, "beam on a\nhydrostatic foundation", fontsize=8,
             color=INK_SOFT, va="center")
 
-    y -= dy
-    ax.text(0.0, y, r"$D(x) = \dfrac{E^{*}\,h(x)^{3}}{12\,(1-\nu^{2})}$",
+    y -= dy + 0.12
+    ax.text(0.0, y, r"$D(x) = \dfrac{E^{*}\,h(x)^{3}}{12\,(1-\mathcal{\nu}^{2})}$",
             fontsize=9.5, color=INK, va="center")
     ax.text(6.9, y, "the modulus enters\nONLY through $D$", fontsize=8,
             color=INK_SOFT, va="center")
-    ax.annotate("", xy=(1.42, y - 0.42), xytext=(1.42, y - 0.82),
-                arrowprops=dict(arrowstyle="-", color=ORANGE, lw=1.1))
     ax.text(1.52, y - 0.80, r"so $E^{*}$ is never separable from $h^{3}$:"
                             r"  $\;d\ln E^{*} = -3\,d\ln h$",
             fontsize=8, color=ORANGE, va="center")
 
-    y -= 1.72
+    y -= 1.60
     ax.text(0.0, y, r"$\ell = \left(\dfrac{4D}{\rho_w g}\right)^{1/4}$",
             fontsize=9.5, color=INK, va="center")
     # mathtext will not parse \tfrac inside \left(...\right); x/\ell is
@@ -174,25 +177,25 @@ def panel_b(ax):
                      r"e^{-x/\ell}\left(\cos(x/\ell) + "
                      r"\sin(x/\ell)\right)\right]$",
             fontsize=9, color=INK, va="center")
-    ax.text(6.9, y - 0.52, "flexural length: the SHAPE\ncarries $D$",
+    ax.text(6.9, y - 0.62, "flexural length: the SHAPE\ncarries $D$",
             fontsize=8, color=INK_SOFT, va="center")
 
-    y -= 1.30
-    ax.text(0.0, y, r"$\varepsilon_{zz}(x,z) = \dfrac{\nu}{1-\nu}\,"
+    y -= 1.42
+    ax.text(0.0, y, r"$\varepsilon_{zz}(x,z) = \dfrac{\mathcal{\nu}}{1-\mathcal{\nu}}\,"
                     r"(z_n - z)\,\dfrac{d^{2}w}{dx^{2}}$",
             fontsize=9.5, color=INK, va="center")
     ax.text(6.9, y, "bending strain:\nthe CURVATURE", fontsize=8,
             color=INK_SOFT, va="center")
 
     y -= dy
-    ax.text(0.0, y, r"$\delta h(z_r) = \dfrac{\nu}{1-\nu}"
+    ax.text(0.0, y, r"$\delta h(z_r) = \dfrac{\mathcal{\nu}}{1-\mathcal{\nu}}"
                     r"\left(z_n z_r - z_r^{2}/2\right)"
                     r"\dfrac{d^{2}w}{dx^{2}}$",
             fontsize=9.5, color=INK, va="center")
     ax.text(6.9, y, "what the radar\nmeasures, to $z_r$", fontsize=8,
             color=INK_SOFT, va="center")
 
-    ax.set_xlim(-0.15, 9.6); ax.set_ylim(-0.55, 5.0)
+    ax.set_xlim(-0.15, 9.6); ax.set_ylim(-0.67, 5.15)
     ax.axis("off")
 
 
@@ -208,7 +211,7 @@ def panel_c(ax_w, ax_s):
     ax_w.plot(x, a_x, "-", color=ORANGE, lw=2.0)
     ax_w.axhline(0, color=INK_SOFT, lw=0.7, ls=":")
     ax_w.axvline(0, color=INK, lw=1.6)
-    ax_w.set_ylabel("$a(x)$\n(line-mean units)", fontsize=8, color=ORANGE)
+    ax_w.set_ylabel("$w$ (norm.)", fontsize=8, color=ORANGE)
     ax_w.text(2.05, 0.30, "SHAPE only:\nthe normalisation\nremoves $A_0$",
               fontsize=8, color=ORANGE)
     ax_w.set_xlim(-0.6, 4.6); ax_w.set_ylim(-0.12, 1.55)
@@ -226,8 +229,8 @@ def panel_c(ax_w, ax_s):
     ax_s.plot(x, dh, "-", color=BLUE, lw=2.0)
     ax_s.axhline(0, color=INK_SOFT, lw=0.7, ls=":")
     ax_s.axvline(0, color=INK, lw=1.6)
-    ax_s.set_ylabel("$\\delta h$\n(mm per m tide)", fontsize=8, color=BLUE)
-    ax_s.set_xlabel("seaward distance (km)", fontsize=8)
+    ax_s.set_ylabel(r"$\delta h$ (mm/m)", fontsize=8, color=BLUE)
+    ax_s.set_xlabel("Seaward distance (km)", fontsize=8)
     ax_s.text(2.05, 0.55 * np.nanmax(dh),
               "ABSOLUTE:\namplitude $\\propto D^{-1/2}$", fontsize=8, color=BLUE)
     ax_s.set_xlim(-0.6, 4.6)
@@ -251,11 +254,12 @@ def panel_d(ax):
                 / (RHO_W * G)) ** 0.25
     J = (((lam + XX) - (lam_star + X0_STAR)) / 260.0) ** 2
     J += ((np.log10(EE / E_STAR)) / 1.15) ** 2 * 0.30
-    ax.pcolormesh(np.log10(Eg / 1e9), x0 / 1e3, np.minimum(J, 9),
+    ax.pcolormesh(Eg / 1e9, x0 / 1e3, np.minimum(J, 9),
                   cmap="RdYlBu_r", shading="auto", rasterized=True)
-    ax.contour(np.log10(Eg / 1e9), x0 / 1e3, J, levels=[1.0],
+    ax.contour(Eg / 1e9, x0 / 1e3, J, levels=[1.0],
                colors=[INK], linewidths=1.1)
-    ax.plot(np.log10(E_STAR / 1e9), X0_STAR / 1e3, "o", color="white",
+    ax.set_xscale("log")
+    ax.plot(E_STAR / 1e9, X0_STAR / 1e3, "o", color="white",
             mec=INK, mew=1.4, ms=7)
     # This is the only panel with a full-bleed colormap behind its labels,
     # so unlike the other panels the text cannot rely on a white page for
@@ -266,15 +270,19 @@ def panel_d(ax):
     # label off the feature it names.
     halo = dict(facecolor="white", edgecolor="none", alpha=0.82,
                 boxstyle="round,pad=0.28")
-    ax.text(np.log10(E_STAR / 1e9) + 0.06, X0_STAR / 1e3 + 0.05,
+    ax.text(E_STAR / 1e9 * 1.15, X0_STAR / 1e3 + 0.05,
             r"$E^{*} = 3.9$ GPa", fontsize=8, color=INK, bbox=halo)
-    ax.text(-0.10, -1.34, "shape alone:\nthe valley stays open",
+    ax.text(0.79, -1.34, "shape alone:\nthe valley stays open",
             fontsize=8, color=INK, bbox=halo)
-    ax.annotate("strain adds the\namplitude equation", xy=(0.60, -0.80),
-                xytext=(0.72, -1.36), fontsize=8, color=BLUE, bbox=halo,
-                arrowprops=dict(arrowstyle="->", color=BLUE, lw=1.1))
-    ax.set_xlabel(r"$\log_{10} E^{*}$  (GPa)", fontsize=8)
-    ax.set_ylabel("clamp position (km)", fontsize=8)
+    ax.annotate("strain adds the\namplitude equation",
+                xy=(E_STAR / 1e9 * 1.04, X0_STAR / 1e3 - 0.06),
+                xytext=(5.25, -1.36), fontsize=8, color=BLUE, bbox=halo,
+                arrowprops=sharp("-|>", head=(4.5, 2.0), color=BLUE, lw=1.1,
+                                 shrinkA=3, shrinkB=4))
+    ax.set_xticks([1, 2, 5, 10, 20]); ax.set_xticklabels(["1", "2", "5", "10", "20"])
+    ax.set_xticks([], minor=True)
+    ax.set_xlabel(r"Modulus $E^{*}$ (GPa)", fontsize=8)
+    ax.set_ylabel("Clamp position (km)", fontsize=8)
     ax.tick_params(labelsize=8)
 
 
@@ -295,6 +303,7 @@ def main():
     ax_w = fig.add_axes([0.075, 0.285, 0.35, 0.185])
     ax_s = fig.add_axes([0.075, 0.075, 0.35, 0.185])
     panel_c(ax_w, ax_s)
+    fig.align_ylabels([ax_w, ax_s])
 
     ax_d = fig.add_axes([0.575, 0.085, 0.36, 0.375])
     panel_d(ax_d)

@@ -59,7 +59,7 @@
 %   SMOOTHED AT WIN_M. The ribbons are a moving window along each leg -
 %   inverse-variance weights times a tricube kernel in along-track distance
 %   - because a map is read synoptically and the raw 125 m blocks alternate
-%   too fast to show a spatial pattern at this scale. line_sections.m uses
+%   too fast to show a spatial pattern at this scale. line_sections.py uses
 %   the same width on its response curve. The two
 %   use the SAME kernel width, so a colour means the same number smoothed
 %   the same way in both. Change one and the other must follow.
@@ -101,10 +101,10 @@ addpath(fileparts(fileparts(fileparts(mfilename('fullpath')))));   % +vdef
 addpath(fileparts(mfilename('fullpath')));            % grl_figure
 addpath(fullfile(fileparts(fileparts(mfilename('fullpath'))),'diagnostics'));  % pass_tide
 
-root    = '/kucresis/scratch/hoffmana_sta/vvel/2022_Antarctica_Ground';
-mp_dir  = '/cresis/dataproducts/opr_data/accum/2022_Antarctica_Ground/CSARP_multipass';
-net_dir = fullfile(root,'CSARP_vvel_net_fine');      % 125 m blocks
-alt_dir = fullfile(root,'CSARP_vvel_net');           % 500 m, per-line fallback
+PD      = vdef.productDirs();                        % the build every figure is drawn from
+mp_dir  = PD.mp_dir;
+net_dir = PD.net_fine_dir;                           % 125 m blocks
+alt_dir = PD.net_dir;                                % 500 m, per-line fallback
 gis_dir = '/kucresis/scratch/hoffmana_sta/vvel/gis';
 out_dir = vdef.figureDir();
 % REMA v2 mosaic hillshade (10 m browse, tile 17_33, EPSG:3031) as the map
@@ -131,7 +131,7 @@ WIN_M = 500;     % moving-window kernel FULL width, for the drawn ribbons
                  % AND the pooled cross-leg profile the stdout ApRES
                  % comparison reads. At 125 m blocks this holds 4 per leg.
                  %
-                 % line_sections.m uses the SAME width, so the two figures
+                 % line_sections.py uses the SAME width, so the two figures
                  % share both the colour scale and the smoothing. Keep them
                  % in step: changing one alone makes identical colours mean
                  % differently-averaged numbers.

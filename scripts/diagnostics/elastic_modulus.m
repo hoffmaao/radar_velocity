@@ -85,9 +85,9 @@ function OUT = elastic_modulus(opts)
 %                 beam's own bending, dh = amp*K2*w''(x), sharing the
 %                 shape fit's amplitude. Missing dir = all cases run
 %                 shape-only.
-%     .strain_source  'network' (default): the strain admittance at 100 m
-%                 from the vvel networks in .net_dir, surface-referenced.
-%                 'stack': the coherent tidal stack (scripts/diagnostics/
+%     .strain_source  'network': the strain admittance at 100 m from the
+%                 vvel networks in .net_dir, surface-referenced.
+%                 'stack' (default): the coherent tidal stack (scripts/diagnostics/
 %                 tidal_stack.m) on the surface-coupled rebuild, read from
 %                 .stack_file in vdef.figureDir - the in-phase response of
 %                 the phase-lag fit (a_q, with its pass jackknife a_q_sd)
@@ -129,7 +129,7 @@ addpath(fileparts(fileparts(here)));                       % +vdef
 addpath(here);                                             % cats2008_tide
 
 if ~isfield(opts,'mp_dir') || isempty(opts.mp_dir)
-  opts.mp_dir = '/cresis/dataproducts/opr_data/accum/2022_Antarctica_Ground/CSARP_multipass';
+  opts.mp_dir = vdef.productDirs().mp_dir;
 end
 if ~isfield(opts,'products') || isempty(opts.products)
   % EAGER_2022 is excluded throughout this project: it carries neither a
@@ -148,13 +148,13 @@ if ~isfield(opts,'bed_dir') || isempty(opts.bed_dir)
   opts.bed_dir = '/kucresis/scratch/hoffmana_sta/vvel/opr_out/accum/2022_Antarctica_Ground/CSARP_layer_bed';
 end
 if ~isfield(opts,'net_dir') || isempty(opts.net_dir)
-  opts.net_dir = '/kucresis/scratch/hoffmana_sta/vvel/2022_Antarctica_Ground/CSARP_vvel_net';
+  opts.net_dir = vdef.productDirs().net_dir;
 end
 if ~isfield(opts,'tide') || isempty(opts.tide), opts.tide = 'cats'; end
 assert(any(strcmp(opts.tide, {'cats','linemean'})), 'opts.tide must be ''cats'' or ''linemean''');
 if ~isfield(opts,'max_pass_sigma') || isempty(opts.max_pass_sigma), opts.max_pass_sigma = 4; end
 if ~isfield(opts,'jackknife') || isempty(opts.jackknife), opts.jackknife = true; end
-if ~isfield(opts,'strain_source') || isempty(opts.strain_source), opts.strain_source = 'network'; end
+if ~isfield(opts,'strain_source') || isempty(opts.strain_source), opts.strain_source = 'stack'; end
 assert(any(strcmp(opts.strain_source, {'network','stack'})), 'opts.strain_source must be ''network'' or ''stack''');
 if ~isfield(opts,'stack_file') || isempty(opts.stack_file), opts.stack_file = 'tidal_stack_nozc.mat'; end
 if ~isfield(opts,'stack_depth') || isempty(opts.stack_depth), opts.stack_depth = 100; end

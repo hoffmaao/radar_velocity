@@ -173,6 +173,8 @@ for i = 1:nL
 end
 assert(~isempty(P), 'no line passed the constraint gate');
 OUT = P;
+% the patch results, so the map view can be redrawn without the scan
+save(fullfile(opts.out_dir, sprintf('elasticity_patches%s.mat', opts.tag)), 'P');
 
 %% Draw
 cols = [0.11 0.42 0.69; 0.89 0.47 0.10; 0.20 0.60 0.25; 0.75 0.20 0.30];
@@ -211,7 +213,7 @@ end
 set(ax1,'YScale','log'); ylim(ax1, YL); grid(ax1,'on'); box(ax1,'on');
 ylabel(ax1,'Local E* (GPa)');
 set(ax1,'XTickLabel',[]);
-title(ax1,'(a)  E* per 1 km patch, clamp and far field held at the global fit');
+title(ax1,'(a)');
 legend(ax1, hleg, lleg, 'Location','NorthEast');
 % Excluded lines carry no patch values to draw, but absence without trace
 % is the reading the map view's grey convention exists to prevent - so the
@@ -243,7 +245,7 @@ end
 grid(ax2,'on'); box(ax2,'on');
 xlabel(ax2,'Seaward distance (km)');
 ylabel(ax2,'Interval width (decades)');
-title(ax2,'(b)  Where the line resolves stiffness at all');
+title(ax2,'(b)');
 xl = get(ax1,'XLim'); set(ax2,'XLim', xl);
 
 if ~exist(opts.out_dir,'dir'), mkdir(opts.out_dir); end
@@ -251,147 +253,7 @@ out_fn = fullfile(opts.out_dir, sprintf('EAGER_2022_elasticity_map%s.png', opts.
 print(hf, out_fn, '-dpng', sprintf('-r%d', GRL.dpi));
 fprintf('\nWrote %s\n', out_fn);
 
-%% Map view
-% EPSG:3031 Antarctic Polar Stereographic in km - the same frame, style
-% and conventions as tidal_response_map.m (marker SHAPE is line identity,
-% marker FILL is the value, north points roughly DOWN at lon ~168 E).
-% Fill is the log-ratio of local E* to the pooled global, diverging about
-% zero, so the map reads as softer-than / stiffer-than the line mean and
-% clips rather than stretches for the unconstrained far end. Patches
-% whose interval does not close are open grey - drawn, not valued. The
-% MEaSUREs grounding line is the black curve.
-PAL.cat_mk = {'o','s','^','d','v'};
-PAL.ink = [0 0 0]; PAL.ink_soft = [0.45 0.45 0.45];
-PAL.div_neg = [0.698 0.094 0.169]; PAL.div_mid = [0.941 0.937 0.925];
-PAL.div_pos = [0.165 0.471 0.839];
-MKIDX = struct('EAGER_2022_GL1',2,'EAGER_2022_GL2',3, ...
-               'EAGER_2022_GL3',4,'EAGER_2022_GL4',5);
-Eref = mean([P.glob]);
-fprintf('map view: diverging about the pooled global %.2f GPa\n', Eref/1e9);
-
-ps = projcrs(3031);
-[h2, GRL] = grl_figure(170, 170.0);
-set(0,'CurrentFigure',h2);
-axm = axes('parent',h2,'Position',[0.11 0.10 0.80 0.86]);
-hold(axm,'on');
-
-CLIMD = 0.5;                     % +/- half a decade about the pooled mean
-ndiv = 256; half = ndiv/2;
-dmap = [interp1([0 1],[PAL.div_neg; PAL.div_mid], linspace(0,1,half)); ...
-        interp1([0 1],[PAL.div_mid; PAL.div_pos], linspace(0,1,ndiv-half))];
-
-hTrk = gobjects(1, numel(P));
-for k = 1:numel(P)
-  [xk, yk] = ps_km(ps, P(k).lon, P(k).lat);
-  hTrk(k) = plot(axm, xk, yk, '-', 'Color', [0.85 0.85 0.85], 'LineWidth', 0.5);
-  mk = PAL.cat_mk{MKIDX.(P(k).name)};
-  for p = 1:numel(P(k).E)
-    if isfinite(P(k).lo(p)) && isfinite(P(k).hi(p))
-      v  = log10(P(k).E(p)/Eref);       % softer = red, stiffer = blue
-      ci = max(1, min(ndiv, round((v+CLIMD)/(2*CLIMD)*(ndiv-1))+1));
-      % Size encodes CONSTRAINT: the interval width in decades, mapped so
-      % a tight patch (0.2 dec) draws at 11 pt and a barely-bounded one
-      % (1.5 dec) at 5 pt. Without this the wide-interval mid-line
-      % patches - red, eye-catching, and exactly the ones the control
-      % says are unresolved - read as the most confident on the map.
-      spand = log10(P(k).hi(p)/P(k).lo(p));
-      msz = 11 - 6*min(max((spand - 0.2)/1.3, 0), 1);
-      plot(axm, xk(p), yk(p), mk, 'MarkerSize', msz, ...
-        'MarkerFaceColor', dmap(ci,:), 'MarkerEdgeColor', PAL.ink_soft, ...
-        'LineWidth', 0.6);
-    else
-      plot(axm, xk(p), yk(p), mk, 'MarkerSize', 5, ...
-        'MarkerEdgeColor', [0.65 0.65 0.65], 'LineWidth', 0.8);
-    end
-  end
-end
-% The fitted clamps are deliberately NOT drawn. They sit beyond the end of
-% the surveyed track, so placing them needs a straight-bearing
-% extrapolation, and as unlabelled symbols they read as observations at
-% that spot when they are fitted parameters. The clamp-vs-grounding-line
-% comparison lives in the printed table (x0 per line) and the profile
-% panels instead.
-
-% Excluded legs are DRAWN, in grey with open markers and no values - the
-% same shown-not-averaged convention as the results forest. A leg absent
-% without trace reads as missing data; grey presence records that it
-% exists and that the gate held it out (GL2: a(x) misfits the beam at
-% chi2 3.7 on the ref_z anomaly, while its strain fits at 0.65).
-for i = 1:nL
-  if con(i) || isempty(R{CASE,i}), continue; end
-  okx = isfinite(L(i).a) & isfinite(L(i).lat) & isfinite(L(i).lon);
-  if ~any(okx), continue; end
-  [xk, yk] = ps_km(ps, L(i).lon(okx), L(i).lat(okx));
-  hTrk(end+1) = plot(axm, xk, yk, '-', 'Color', [0.85 0.85 0.85], ...
-    'LineWidth', 0.5); %#ok<AGROW>
-  mk = PAL.cat_mk{MKIDX.(L(i).name)};
-  plot(axm, xk, yk, mk, 'MarkerSize', 5, ...
-    'MarkerEdgeColor', [0.65 0.65 0.65], 'LineWidth', 0.8);
-  fprintf('map view: %s drawn as excluded (no patch values)\n', ...
-    strrep(L(i).name,'EAGER_2022_',''));
-end
-
-% ApRES sites, from the same file the other maps use. Guarded like
-% tidal_response_map's read_apres_xy: a missing or malformed sites file is a
-% printed note, not an abort after the expensive patch scan.
-apres_xy = '/kucresis/scratch/hoffmana_sta/vvel/gis/eastwind_2022_2023_apres_xy.txt';
-if ~exist(apres_xy,'file')
-  fprintf('ApRES site coordinates not found (%s) - sites not drawn.\n', apres_xy);
-else
-  try
-    fid = fopen(apres_xy,'r'); Csx = textscan(fid,'%f %f %s'); fclose(fid);
-    for q = 1:numel(Csx{3})
-      plot(axm, Csx{1}(q)/1e3, Csx{2}(q)/1e3, 'o', 'MarkerSize', 8, ...
-        'MarkerFaceColor','w', 'MarkerEdgeColor', PAL.ink, 'LineWidth', 1.4);
-      % a site with a neighbour just east of it (GA04 beside GA05, 150 m
-      % apart) is labelled on its west side, so the two names do not overlap;
-      % on a white chip, as the label may then sit on a patch ribbon
-      dx = Csx{1}/1e3 - Csx{1}(q)/1e3; dy = Csx{2}/1e3 - Csx{2}(q)/1e3;
-      west = any(dx > 0 & dx < 0.6 & abs(dy) < 0.25);
-      if west, xo = -0.12; ha = 'right'; else, xo = 0.12; ha = 'left'; end
-      text(axm, Csx{1}(q)/1e3 + xo, Csx{2}(q)/1e3, Csx{3}{q}, 'FontSize', 8, 'Color', PAL.ink, ...
-        'HorizontalAlignment', ha, 'VerticalAlignment', 'middle', 'BackgroundColor', 'w', 'Margin', 0.5);
-    end
-    fprintf('ApRES sites drawn: %s\n', strjoin(Csx{3}.', ', '));
-  catch ME
-    fprintf('Could not read %s (%s) - sites not drawn.\n', apres_xy, ME.message);
-  end
-end
-
-axis(axm,'equal');
-xl = xlim(axm); ylm = ylim(axm);
-xlim(axm, xl + 0.10*diff(xl)*[-1 1]);
-ylim(axm, ylm + 0.10*diff(ylm)*[-1 1]);
-gl_drawn = overlay_gl(axm, '/kucresis/scratch/hoffmana_sta/vvel/gis');
-if gl_drawn, fprintf('map view: grounding line drawn\n'); end
-grid(axm,'on');
-set(axm,'GridAlpha',0.15,'XColor',PAL.ink,'YColor',PAL.ink,'Box','off');
-xlabel(axm,'Polar stereographic x (km, EPSG:3031)','Color',PAL.ink);
-ylabel(axm,'Polar stereographic y (km, EPSG:3031)','Color',PAL.ink);
-colormap(axm, dmap); caxis(axm, [-CLIMD CLIMD]);   %#ok<CAXIS> clim() is not in Octave 8
-cb = colorbar(axm);
-% Ticks in GPa at round values, placed at their log-ratio positions. The
-% candidates are filtered against the DATA-DEPENDENT Eref so the labels
-% always land inside the fixed caxis - hardcoding one tick set would leave
-% a nearly bare colorbar the first time a rebuild moves the pooled mean.
-cand = [0.3 0.5 0.7 1 1.5 2 3 4 5 7 10 15 20 30];
-tv = cand(abs(log10(cand/(Eref/1e9))) <= CLIMD*0.999);
-if numel(tv) < 3
-  tv = (Eref/1e9) * 10.^linspace(-0.8*CLIMD, 0.8*CLIMD, 5);
-end
-set(cb, 'Ticks', log10(tv/(Eref/1e9)), ...
-        'TickLabels', arrayfun(@(v) sprintf('%.3g',v), tv, 'uni', 0));
-set(get(cb,'ylabel'),'string','Local E* (GPa)','Color',PAL.ink);
-set(cb,'XColor',PAL.ink,'YColor',PAL.ink);
-
-rema_tif = '/kucresis/scratch/hoffmana_sta/vvel/gis/rema/17_33_10m_v2.0_browse.tif';
-if rema_underlay(axm, rema_tif)
-  set(hTrk, 'Color', 'w', 'LineWidth', 0.7);
-  grid(axm, 'off');
-end
-
-out_fn2 = fullfile(opts.out_dir, sprintf('EAGER_2022_elasticity_map_view%s.png', opts.tag));
-print(h2, out_fn2, '-dpng', sprintf('-r%d', GRL.dpi));
-fprintf('Wrote %s\n', out_fn2);
+%% Map view: local E* beside the tidal response of the column (scripts/figures/elasticity_map_view.m)
+elasticity_map_view(struct('out_dir', opts.out_dir, 'patches', sprintf('elasticity_patches%s.mat', opts.tag), 'tag', opts.tag));
 
 end

@@ -163,6 +163,20 @@ function R = invertElasticModulus(x_obs, w_obs, opts)
 %                          fitting it (default [] = fitted). For tidal
 %                          admittances 1 is the freely floating shelf,
 %                          which follows the tide whatever the beam does
+%            opts.strain.kind = 'gradient': the strain rows are not a
+%                          column change but its SECOND DERIVATIVE IN
+%                          DEPTH, d2(dh)/dz2 [1/m per unit of the data] -
+%                          the gradient of the bending strain with depth,
+%                          as a quadratic fitted to the response over a
+%                          depth interval measures it. Bending predicts
+%                          -nu/(1-nu) * w''(x) for it, the same at every
+%                          depth: no reference depth, no neutral-plane
+%                          depth and no thickness enter the lever, and
+%                          anything uniform or linear in depth (a
+%                          reference-bin error, a firn step above the
+%                          interval, a uniform strain) drops out of the
+%                          observable. ref_depth, top_depth and fit_offset
+%                          are then not used. Default 'column'.
 %            STRAIN ONLY: pass x_obs and w_obs EMPTY with opts.strain set,
 %                          and the beam is fitted to the englacial strain
 %                          alone - the radar's own estimate of E*, with no
@@ -361,7 +375,12 @@ if has_strain
   if ~isfield(st,'ref_depth') || isempty(st.ref_depth), st.ref_depth = 100; end
   if ~isfield(st,'top_depth') || isempty(st.top_depth), st.top_depth = 0; end
   if ~isfield(st,'fit_offset') || isempty(st.fit_offset), st.fit_offset = false; end
-  assert(st.top_depth >= 0 && st.top_depth < st.ref_depth, ...
+  if ~isfield(st,'kind') || isempty(st.kind), st.kind = 'column'; end
+  assert(any(strcmp(st.kind, {'column','gradient'})), 'opts.strain.kind must be ''column'' or ''gradient''');
+  grad_kind = strcmp(st.kind, 'gradient');
+  assert(~(grad_kind && st.fit_offset), ...
+    'a strain gradient carries no line-uniform column term: fit_offset does not apply to kind ''gradient''');
+  assert(grad_kind || (st.top_depth >= 0 && st.top_depth < st.ref_depth), ...
     'strain top_depth %.0f m must lie between the surface and ref_depth %.0f m', st.top_depth, st.ref_depth);
   if ~isfield(st,'avg_width') || isempty(st.avg_width)
     st.avg_width = opts.avg_width;
@@ -372,7 +391,7 @@ if has_strain
   opts.strain = st;
   if strain_only, have_sigma = true; end    % the strain sigmas are the weights
   hmin = min(thickness_on(opts.h, sx_));
-  assert(st.ref_depth < hmin, ...
+  assert(grad_kind || st.ref_depth < hmin, ...
     'strain ref_depth %.0f m is below the thinnest ice (%.0f m)', st.ref_depth, hmin);
 end
 Ns = numel(sx_);
@@ -543,7 +562,8 @@ if has_strain
   R.strain_spec   = struct('ref_depth', opts.strain.ref_depth, ...
                            'top_depth', opts.strain.top_depth, ...
                            'fit_offset', opts.strain.fit_offset, ...
-                           'avg_width', opts.strain.avg_width);
+                           'avg_width', opts.strain.avg_width, ...
+                           'kind', opts.strain.kind);
   R.strain_offset = soff;
   R.strain_model  = amp*Wbest.S + soff;
   R.chi2_strain   = x2s_raw;
@@ -781,6 +801,11 @@ function K2 = strain_lever(opts, xq)
 %   where it is concave-down (mid-line) - the sign pattern the radar
 %   admittance map shows.
 nu = beam_nu(opts);
+if isfield(opts.strain, 'kind') && strcmp(opts.strain.kind, 'gradient')
+  % d2/dz2 of the column lever below: the same at every depth and position
+  K2 = -(nu/(1-nu)) * ones(size(xq));
+  return;
+end
 zr = opts.strain.ref_depth; zt = 0;
 if isfield(opts.strain, 'top_depth') && ~isempty(opts.strain.top_depth), zt = opts.strain.top_depth; end
 zn = thickness_on(opts.h, xq) / 2;

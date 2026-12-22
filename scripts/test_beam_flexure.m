@@ -636,6 +636,30 @@ dJ17 = interp1(log10(R17s.E_grid), R17s.J_profile, log10(E_true)) - min(R17s.J_p
 fprintf('    truth at delta-chi2 %.2f (in units of s2 %.2f)\n', dJ17/R17s.s2, R17s.s2);
 assert(dJ17 < 4*R17s.s2, 'survey-window strain-only fit excludes the truth at 2 sigma (dchi2 %.1f)', dJ17/R17s.s2);
 
+%% 18. The strain gradient with depth as the observable
+% Check 17's survey window, but the rows are d2(dh)/dz2 = -nu/(1-nu)*w'':
+% no reference depth and no thickness in the lever. A column term that is
+% uniform or linear in depth cannot reach it, so none is added or fitted.
+% Noise 2e-7 per m^2 against a signal that peaks near 5e-7 - the real
+% lines' level - so, as there, the assertion is 2-sigma coverage.
+g18 = -(0.3/0.7)*Wp17 + 2e-7*randn(size(Wp17));
+o18 = struct('h', h_true, 'amplitude', 1, ...
+  'E_grid', logspace(log10(0.2e9), log10(20e9), 41), 'x0_grid', x0_true + (-2000:250:1000), ...
+  'strain', struct('x', xs17, 'y', g18, 'sigma', 2e-7*ones(size(g18)), 'kind', 'gradient', 'avg_width', BW));
+R18 = vdef.invertElasticModulus([], [], o18);
+dJ18 = interp1(log10(R18.E_grid), R18.J_profile, log10(E_true)) - min(R18.J_profile);
+fprintf('18. strain gradient only: E* = %.2f GPa [%.2f, %.2f] (truth %.2f), chi2 %.2f, truth at delta-chi2 %.2f\n', ...
+  R18.E/1e9, R18.E_lo/1e9, R18.E_hi/1e9, E_true/1e9, R18.chi2_strain, dJ18/R18.s2);
+assert(dJ18 < 4*R18.s2, 'strain-gradient fit excludes the truth at 2 sigma (dchi2 %.1f)', dJ18/R18.s2);
+assert(strcmp(R18.strain_spec.kind, 'gradient') && R18.strain_offset == 0, 'gradient bookkeeping');
+% noise-free, the lever is exact: the modulus comes back on the grid
+R18e = vdef.invertElasticModulus([], [], setfield(o18, 'strain', setfield(o18.strain, 'y', -(0.3/0.7)*Wp17))); %#ok<SFLD>
+fprintf('    noise-free: E* = %.3f GPa\n', R18e.E/1e9);
+assert(abs(log10(R18e.E/E_true)) < 0.03, 'noise-free strain-gradient fit off by %.1f%%', 100*(R18e.E/E_true - 1));
+ok18 = false;
+try, vdef.invertElasticModulus([], [], setfield(o18, 'strain', setfield(o18.strain, 'fit_offset', true))); catch, ok18 = true; end %#ok<SFLD>
+assert(ok18, 'fit_offset with a gradient observable must be refused');
+
 %% Figure
 fig_dir = fullfile(fileparts(fileparts(mfilename('fullpath'))), 'figs');
 if ~exist(fig_dir,'dir'), mkdir(fig_dir); end
