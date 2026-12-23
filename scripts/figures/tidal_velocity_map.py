@@ -188,8 +188,8 @@ def main():
          Line2D([], [], label="Time of the map", marker="D", ms=9, color=ps.BLACK, ls="none", **ps.OUTLINE),
          Line2D([], [], label="Line start", **ps.LINE_START), Line2D([], [], label="Line end", **ps.LINE_END),
          Line2D([], [], label="Grounding line", **ps.REFERENCE),
-         Line2D([], [], label="Two sigma or more", marker="s", ms=POST ** 0.5, color="0.45", ls="none"),
-         Line2D([], [], label="One sigma", marker="s", ms=(POST / 2) ** 0.5, color="0.45", ls="none")]
+         Line2D([], [], label="Twice its error or more", marker="s", ms=POST ** 0.5, color="0.45", ls="none"),
+         Line2D([], [], label="Equal to its error", marker="s", ms=(POST / 2) ** 0.5, color="0.45", ls="none")]
     h += [Line2D([], [], label="Line " + n, **dict(ps.LINE_END, mfc=ps.LINE_COLOR[n], mec=ps.LINE_COLOR[n])) for n in LINES]
     h = [h[k] for k in (0, 1, 4, 2, 3, 5, 7, 8, 9, 10, 6)]     # the four lines together on the second row
     ps.key(fig, h, ncol=6, columnspacing=1.0, handlelength=1.6, handletextpad=0.4)

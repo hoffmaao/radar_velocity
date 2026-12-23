@@ -8,8 +8,9 @@ climb to the continuous maximum); nothing is unwrapped. The strain rate is
 the slope of v with depth in a running window of SPAN metres, so it does not
 depend on the reference. Positive is vertical extension.
 
-Its sigma is the delete-one-pass jackknife of that slope. Cells under two
-sigma are drawn pale. Neighbouring cells share data over 625 m and SPAN.
+Its sigma is the delete-one-pass jackknife of that slope; the run prints each
+line's median, and secular_strain_confidence shows the size of the strain rate
+over it, cell by cell. Neighbouring cells share data over 625 m and SPAN.
 
 One panel per line, GL1 to GL4, each over its own whole length, seaward to the
 right: the strain rate colours the line's radargram (figs/radargrams_nozc.mat,
@@ -24,7 +25,7 @@ prints how far its rate lies from the saved stack's (tidal_stack_nozc_ref60),
 the section beside GA04 against the ApRES, and the rate steady flow requires
 of the measured change in thickness along the line.
 
-Writes figs/secular_strain_section.{png,pdf,npz}. Morrow et al. (2026) style.
+Writes figs/secular_strain_section.{png,pdf,npz} and secular_strain_confidence.{png,pdf}. Morrow et al. (2026) style.
     ~/micromamba/envs/figure-tutorials/bin/python scripts/figures/secular_strain_section.py
 """
 import os
@@ -35,9 +36,8 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.cm import ScalarMappable
-from matplotlib.colors import BoundaryNorm
+from matplotlib.colors import BoundaryNorm, ListedColormap
 from matplotlib.lines import Line2D
-from matplotlib.patches import Patch
 from scipy.io import loadmat
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -126,10 +126,6 @@ def check_stack(L):
     return np.nanmedian(np.abs(v[iz, :, 0] - 1e3 * o.v_t)[np.asarray(o.zsel) >= 70])
 
 
-def pale(rgb):
-    return 0.4 * np.asarray(rgb) + 0.6
-
-
 def shade(G):
     """The radargram as a lightness, 1 (weak) to DARK (strong), its smooth loss of power with depth taken out."""
     img = np.where(np.isfinite(G["img"]), G["img"], np.nan)
@@ -172,25 +168,26 @@ def main():
                                                for p, q in ((50, 100), (100, 150), (150, 200))))
     np.savez(os.path.join(gl.FIGS, "secular_strain_section.npz"), **{n + "_" + k: a for n, r in R.items() for k, a in r.items()})
     draw(R)
+    draw(R, ratio=True)
 
 
-def draw(R):
+def draw(R, ratio=False):
+    """The strain rate over the radargrams or, with ratio, its size over its standard error, without them."""
     ps.apply()
-    lev = np.arange(-VLIM, VLIM + 1, STEP)
-    cmap = ps.gmt_cmap("vik", len(lev) - 1)
+    lev = np.arange(0, 6) if ratio else np.arange(-VLIM, VLIM + 1, STEP)
+    cmap = ListedColormap(plt.get_cmap("Purples")(np.linspace(0.22, 1, len(lev) - 1))) if ratio else ps.gmt_cmap("vik", len(lev) - 1)
     norm = BoundaryNorm(lev, cmap.N)
     fig, axs = plt.subplots(4, 1, figsize=(ps.WIDTH, 12.4))
     fig.subplots_adjust(left=0.08, right=0.89, top=0.915, bottom=0.06, hspace=0.3)
     for ax, (n, r), l in zip(axs, sorted(R.items()), "abcd"):
         G = radargram(n)
         k = G["z"] <= Z_MAX
-        x, z, g = G["x"], G["z"][k], shade(G)[k]
+        x, z, g = G["x"], G["z"][k], np.ones((k.sum(), len(G["x"]))) if ratio else shade(G)[k]
+        v = np.abs(r["e"]) / r["sd"] if ratio else r["e"]
         # every radargram pixel takes the colour of its strain cell, darkened by the echo; white where no strain is given
-        col = np.ones(r["e"].shape + (3,))
-        ok = np.isfinite(r["e"])
-        weak = ok & ~(np.abs(r["e"]) >= 2 * r["sd"])
-        col[ok] = cmap(norm(r["e"][ok]))[:, :3]
-        col[weak] = pale(col[weak])
+        col = np.ones(v.shape + (3,))
+        ok = np.isfinite(v)
+        col[ok] = cmap(np.clip(norm(v[ok]), 0, cmap.N - 1))[:, :3]
         iz, ix = (np.abs(a[:, None] - b[None, :]).argmin(1) for a, b in ((z, r["z"]), (x, r["x"])))
         rgb = col[iz][:, ix]
         rgb[(z < r["z"][0]) | (z > r["z"][-1])] = 1
@@ -207,21 +204,22 @@ def draw(R):
     fig.canvas.draw()
     p0, p1 = axs[-1].get_position(), axs[0].get_position()
     cax = fig.add_axes([p0.x1 + 0.02, p0.y0 + 0.08 * (p1.y1 - p0.y0), 0.014, 0.84 * (p1.y1 - p0.y0)])
-    cb = fig.colorbar(ScalarMappable(norm=norm, cmap=cmap), cax=cax, extend="both", ticks=lev[::2])
-    cb.set_label(r"Secular vertical strain rate [$10^{-3}$ yr$^{-1}$]", rotation=90, fontsize=17, labelpad=8)
+    cb = fig.colorbar(ScalarMappable(norm=norm, cmap=cmap), cax=cax, extend="max" if ratio else "both", ticks=lev if ratio else lev[::2])
+    cb.set_label("Strain rate / standard error" if ratio else r"Secular vertical strain rate [$10^{-3}$ yr$^{-1}$]", rotation=90, fontsize=17, labelpad=8)
     cb.ax.tick_params(labelsize=12)
     h = [Line2D([], [], color=ps.BLACK, lw=ps.LW, label="Ice base"), Line2D([], [], label="Grounding line", **GROUND),
-         Patch(fc=cmap(norm(35)), ec="k", lw=0.6, label="Two sigma or more"),
-         Patch(fc=pale(cmap(norm(35))[:3]), ec="k", lw=0.6, label="Less than two sigma"),
          Line2D([], [], label="Line start", **ps.LINE_START), Line2D([], [], label="Line end", **ps.LINE_END)]
     h += [Line2D([], [], label="Line " + n, **dict(ps.LINE_END, mfc=ps.LINE_COLOR[n], mec=ps.LINE_COLOR[n])) for n in sorted(R)]
-    ps.key(fig, h, ncol=5, columnspacing=1.2, handlelength=1.8)
-    print(ps.save_checked(fig, os.path.join(gl.FIGS, "secular_strain_section")))
+    ps.key(fig, h, ncol=4, columnspacing=1.6, handlelength=1.8)
+    print(ps.save_checked(fig, os.path.join(gl.FIGS, "secular_strain_confidence" if ratio else "secular_strain_section")))
+    plt.close(fig)
 
 
 if __name__ == "__main__":
     if "--draw" in sys.argv[1:]:                 # redraw from the saved sections
         N = np.load(os.path.join(gl.FIGS, "secular_strain_section.npz"))
-        draw({n: {k[4:]: N[k] for k in N.files if k.startswith(n)} for n in sorted({k[:3] for k in N.files})})
+        S = {n: {k[4:]: N[k] for k in N.files if k.startswith(n)} for n in sorted({k[:3] for k in N.files})}
+        draw(S)
+        draw(S, ratio=True)
     else:
         main()
