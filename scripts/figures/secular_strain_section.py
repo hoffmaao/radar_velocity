@@ -18,7 +18,8 @@ its loss of power with depth taken out), whose echoes darken it. The dots at
 the upper corners are the line's two ends in its colour on the survey map.
 Windows are cut short at the line's ends. The radargram alone shows within SPAN/2 of the first depth or of BASE_GAP above the base. Seaward of
 1 km the bands of either sign repeat in the radar's other channels (r 0.5-0.9)
-but not from line to line (r < 0.4): they are not receiver noise, and not
+but the sections do not correlate from line to line (r < 0.4), though one band
+of shortening (95-150 m deep, 2.5-3.7 km) is on GL1, GL2 and GL3. They are not receiver noise, and not
 established as deformation of the ice. The input is
 figs/fine_igrams.mat (scripts/diagnostics/export_fine_igrams.m). The run
 prints how far its rate lies from the saved stack's (tidal_stack_nozc_ref60),
